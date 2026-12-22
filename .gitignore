@@ -4,3 +4,5 @@ ios
 .dev.vars
 .wrangler
 public/downloads
+
+public/_worker.js

@@ -130,6 +130,8 @@ export default{
     const{pathname}=new URL(req.url);
     if(!pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
     if(req.method==='OPTIONS')return new Response(null,{headers:cors});
+    const missing=['DATABASE_URL','NEON_AUTH_URL'].filter(k=>!env[k]);
+    if(missing.length)return json({error:'Configuration manquante : '+missing.join(', ')},500);
     const sql=neon(env.DATABASE_URL),path=pathname.slice(5);
     try{
       if(path==='webhook'){

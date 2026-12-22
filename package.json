@@ -1,4 +1,22 @@
-{"name":"coopec-tontine","private":true,"type":"module",
-"scripts":{"dev":"wrangler dev","deploy":"wrangler deploy"},
-"dependencies":{"@neondatabase/serverless":"^1.0.0","@capacitor/core":"^7.0.0","@capacitor/android":"^7.0.0","@capacitor/ios":"^7.0.0"},
-"devDependencies":{"wrangler":"^4.0.0","@capacitor/cli":"^7.0.0","@capacitor/assets":"^3.0.0"}}
+{
+  "name": "coopec-tontine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build:pages": "esbuild src/index.js --bundle --format=esm --outfile=public/_worker.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/assets": "^3.0.0",
+    "esbuild": "0.28.2"
+  }
+}
