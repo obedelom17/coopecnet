@@ -1,0 +1,127 @@
+import {neon} from '@neondatabase/serverless';
+import {hashPass,sign,readToken,hmac,same,saspay} from './lib.js';
+import {collect,reconcile,cron,schedule,send,notify} from './money.js';
+const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'GET,POST,OPTIONS'};
+const json=(d,status=200)=>Response.json(d,{status,headers:cors});
+const fail=(m,s=400)=>{throw Object.assign(new Error(m),{http:s})};
+
+async function api(req,env,sql,path){
+  const b=req.method==='POST'?await req.json().catch(()=>({})):{};
+  if(path==='register'){
+    const phone=String(b.phone||'').replace(/[\s-]/g,'');
+    if(!/^\+\d{8,15}$/.test(phone))fail('Numéro au format +228…');
+    if(String(b.password||'').length<8)fail('Mot de passe : 8 caractères minimum');
+    if(!b.name?.trim()||!b.network||!['TG','BJ','CI','SN','BF','ML','CM'].includes(b.country))fail('Champs incomplets ou pays non pris en charge');
+    const role=b.adminCode&&same(b.adminCode,env.ADMIN_CODE)?'admin':'member';
+    const[u]=await sql`insert into users(name,phone,pass,country,network,role) values(${b.name.trim().slice(0,60)},${phone},${await hashPass(b.password)},${b.country},${b.network},${role}) on conflict(phone) do nothing returning id`;
+    if(!u)fail('Numéro déjà inscrit');
+    return{token:await sign(env,u.id)};
+  }
+  if(path==='login'){
+    const[u]=await sql`select * from users where phone=${String(b.phone||'').replace(/[\s-]/g,'')}`;
+    if(u?.locked_until>new Date())fail('Compte bloqué 15 minutes',429);
+    if(!u||!same(await hashPass(String(b.password),u.pass.split(':')[0]),u.pass)){
+      if(u)await sql`update users set fails=fails+1,locked_until=case when fails>=4 then now()+interval '15 minutes' end where id=${u.id}`;
+      fail('Identifiants incorrects',401);
+    }
+    await sql`update users set fails=0,locked_until=null where id=${u.id}`;
+    return{token:await sign(env,u.id)};
+  }
+  const uid=await readToken(env,req.headers.get('Authorization')?.slice(7));
+  const[u]=uid?await sql`select * from users where id=${uid}`:[];
+  if(!u)fail('Connexion requise',401);
+  const admin=()=>u.role==='admin'||fail('Réservé à l’organisateur',403);
+  const log=(a,d)=>sql`insert into audit(actor,action,detail) values(${u.id},${a},${d})`;
+  const tontine=async id=>(await sql`select * from tontines where id=${+id}`)[0]||fail('Tontine introuvable',404);
+  const[root,id,action]=path.split('/');
+
+  if(root==='me'){
+    await reconcile(env,sql);
+    const tontines=await sql`select t.*,(select count(*)::int from members where tontine_id=t.id) members,exists(select 1 from members where tontine_id=t.id and user_id=${u.id}) is_member,(select count(*)::int from contributions where tontine_id=t.id and user_id=${u.id} and status='paid') paid from tontines t where t.owner_id=${u.id} or exists(select 1 from members m where m.tontine_id=t.id and m.user_id=${u.id}) order by t.id desc`;
+    const history=await sql`select * from (select 'Cotisation' kind,c.id,c.amount,c.status,c.created_at,t.name from contributions c join tontines t on t.id=c.tontine_id where c.user_id=${u.id} union all select 'Reversement',p.id,p.amount,p.status,p.created_at,t.name from payouts p join tontines t on t.id=p.tontine_id where p.user_id=${u.id}) x order by created_at desc limit 100`;
+    const notes=await sql`select body,read,created_at from notifications where user_id=${u.id} order by id desc limit 30`;
+    return{user:{id:u.id,name:u.name,phone:u.phone,role:u.role,country:u.country,network:u.network},tontines,history,notes};
+  }
+  if(path==='profile'){
+    if(!b.name?.trim()||!b.network||!['TG','BJ','CI','SN','BF','ML','CM'].includes(b.country))fail('Pays non pris en charge');
+    await sql`update users set name=${b.name.trim().slice(0,60)},country=${b.country},network=${b.network} where id=${u.id}`;return{ok:1};
+  }
+  if(path==='password'){
+    if(!same(await hashPass(String(b.old),u.pass.split(':')[0]),u.pass))fail('Ancien mot de passe incorrect');
+    if(String(b.next||'').length<8)fail('8 caractères minimum');
+    await sql`update users set pass=${await hashPass(b.next)} where id=${u.id}`;return{ok:1};
+  }
+  if(path==='read'){await sql`update notifications set read=true where user_id=${u.id}`;return{ok:1}}
+  if(path==='join'){
+    const[t]=await sql`select * from tontines where code=${String(b.code||'').trim().toUpperCase()}`;
+    if(!t)fail('Code inconnu');
+    if(t.mode==='rotative'&&new Date(t.start_date)<new Date())fail('Tour déjà commencé');
+    if(t.mode==='rotative'){const[{n}]=await sql`select count(*)::int n from members where tontine_id=${t.id} and user_id<>${u.id}`;if(n>=t.periods)fail('Groupe complet')}
+    await sql`insert into members(tontine_id,user_id) values(${t.id},${u.id}) on conflict do nothing`;
+    await notify(sql,t.owner_id,`${u.name} a rejoint ${t.name}`);
+    return{id:t.id};
+  }
+  if(root==='tontines'&&!id){
+    admin();
+    const code=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('');
+    const[t]=await sql`insert into tontines(name,code,mode,frequency,amount,periods,fee_pct,start_date,payout_date,auto_payout,owner_id) values(${b.name},${code},${b.mode},${b.frequency},${+b.amount},${+b.periods},${+b.fee_pct||0},${b.start_date},${b.payout_date},${!!b.auto_payout},${u.id}) returning id`;
+    await log('create',b.name);return t;
+  }
+  if(root==='tontine'){
+    const t=await tontine(id);
+    const[member]=await sql`select 1 x from members where tontine_id=${t.id} and user_id=${u.id}`;
+    const owner=u.role==='admin'&&t.owner_id===u.id;
+    if(!member&&!owner)fail('Accès refusé',403);
+    if(action==='pay'){if(!member)fail('Non inscrit');return collect(env,sql,u,t)}
+    if(!action){
+      // Confidentialité : les montants des autres ne sortent jamais pour un membre.
+      if(!owner){
+        const members=await sql`select u.name from members m join users u on u.id=m.user_id where m.tontine_id=${t.id} order by m.turn`;
+        const{owner_id,...pub}=t;return{t:pub,members,owner};
+      }
+      const members=await sql`select u.id,u.name,u.phone,(select count(*)::int from contributions c where c.user_id=u.id and c.tontine_id=m.tontine_id and status='paid') paid from members m join users u on u.id=m.user_id where m.tontine_id=${t.id} order by m.turn`;
+      const payouts=await sql`select p.*,u.name from payouts p join users u on u.id=p.user_id where tontine_id=${t.id} order by p.id desc`;
+      return{t,members,payouts,owner};
+    }
+    if(!owner)fail('Réservé à l’organisateur',403);
+    if(action==='cash'){
+      if(!(await sql`select 1 x from members where tontine_id=${t.id} and user_id=${+b.user}`).length)fail('Membre inconnu');
+      await sql`insert into contributions(tontine_id,user_id,amount,status,method,paid_at) values(${t.id},${+b.user},${t.amount},'paid','cash',now())`;
+      await log('cash',`${t.id}:${b.user}`);return{ok:1};
+    }
+    if(action==='payout'){
+      await schedule(sql,t);
+      const list=await sql`select * from payouts where tontine_id=${t.id} and status='pending' limit 15`;
+      for(const p of list)await send(env,sql,p);
+      await log('payout',t.id);return{sent:list.length};
+    }
+    if(action==='retry'){
+      await sql`update payouts set status='pending',attempt=attempt+1,ref=null where id=${+b.payout} and tontine_id=${t.id} and status='failed'`;
+      await log('retry',b.payout);return{ok:1};
+    }
+    if(action==='announce'){
+      await sql`insert into notifications(user_id,body) select user_id,${t.name+' : '+String(b.text).slice(0,300)} from members where tontine_id=${t.id}`;
+      return{ok:1};
+    }
+  }
+  if(path==='admin/countries'){admin();return saspay(env,'/countries/')}
+  fail('Route inconnue',404);
+}
+
+export default{
+  async fetch(req,env){
+    const{pathname}=new URL(req.url);
+    if(!pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
+    if(req.method==='OPTIONS')return new Response(null,{headers:cors});
+    const sql=neon(env.DATABASE_URL),path=pathname.slice(5);
+    try{
+      if(path==='webhook'){
+        const raw=await req.text(),ts=req.headers.get('X-Webhook-Timestamp');
+        if(Math.abs(Date.now()/1000-ts)>300||!same(req.headers.get('X-Webhook-Signature'),await hmac(env.SASPAY_WEBHOOK_SECRET,`${ts}.${raw}`)))return json({error:'signature'},401);
+        await reconcile(env,sql);return json({ok:1});
+      }
+      return json(await api(req,env,sql,path));
+    }catch(e){console.log(e);return json({error:e.http||e.status?e.message:'Erreur serveur'},e.http||(e.status?502:400))}
+  },
+  async scheduled(_,env){await cron(env,neon(env.DATABASE_URL))}
+};

@@ -1,0 +1,6 @@
+node_modules
+android
+ios
+.dev.vars
+.wrangler
+public/downloads

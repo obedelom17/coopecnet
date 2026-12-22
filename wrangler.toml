@@ -1,0 +1,10 @@
+name = "coopec-tontine"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+[assets]
+directory = "public"
+binding = "ASSETS"
+[triggers]
+crons = ["*/10 * * * *"]
+[vars]
+SASPAY_URL = "https://sandbox-api.saspay.me/api/v1"

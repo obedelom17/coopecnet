@@ -1,0 +1,15 @@
+name: iOS
+on: {push: {branches: [main]}, workflow_dispatch: {}}
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install && echo "window.API_URL='${{ vars.API_URL }}';" > public/config.js
+      - run: npx cap add ios && npx capacitor-assets generate --ios && npx cap sync ios
+      - run: xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - run: mkdir Payload && cp -r build/Build/Products/Release-iphoneos/App.app Payload/ && zip -r coopec-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: {name: ipa, path: coopec-unsigned.ipa}
