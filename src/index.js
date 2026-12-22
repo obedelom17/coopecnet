@@ -125,11 +125,24 @@ async function api(req,env,sql,path){
   fail('Route inconnue',404);
 }
 
+// Diagnostic temporaire : aucun secret renvoyé.
+async function health(env,origin){
+  const clean=e=>String(e?.message||e).replace(/postgres(ql)?:\/\/\S+/g,'[url]').slice(0,160);
+  const out={origin,DATABASE_URL:!!env.DATABASE_URL,NEON_AUTH_URL:!!env.NEON_AUTH_URL};
+  try{await neon(env.DATABASE_URL)`select auth_id,email from users limit 0`;out.base='ok'}catch(e){out.base=clean(e)}
+  try{
+    const r=await neonAuth(env,origin,'/sign-in/email',{body:{email:'diagnostic@invalid.test',password:'diagnostic-invalid'}});
+    out.auth={status:r.status,code:r.data?.code||null,message:r.data?.message||null};
+  }catch(e){out.auth=clean(e)}
+  return out;
+}
+
 export default{
   async fetch(req,env){
     const{pathname}=new URL(req.url);
     if(!pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
     if(req.method==='OPTIONS')return new Response(null,{headers:cors});
+    if(pathname==='/api/health')return json(await health(env,new URL(req.url).origin));
     const missing=['DATABASE_URL','NEON_AUTH_URL'].filter(k=>!env[k]);
     if(missing.length)return json({error:'Configuration manquante : '+missing.join(', ')},500);
     const sql=neon(env.DATABASE_URL),path=pathname.slice(5);

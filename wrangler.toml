@@ -8,5 +8,5 @@ binding = "ASSETS"
 crons = ["*/10 * * * *"]
 [vars]
 # URL « Auth » affichée dans la console Neon
-NEON_AUTH_URL = ""
+NEON_AUTH_URL = "https://ep-bitter-lab-boabliiw.neonauth.c-11.us-east-2.aws.neon.tech/neondb/auth"
 SASPAY_URL = "https://sandbox-api.saspay.me/api/v1"
