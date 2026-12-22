@@ -139,3 +139,4 @@ header.open .l-links{opacity:1;visibility:visible;translate:0}.l-links .l-link{t
 @media(max-width:380px){.land .l-act .l-in{display:none}}
 .land header{left:0;right:0;top:0}.land header .l-links a.l-mob{display:none}
 @media(max-width:860px){.land .l-act .l-in{display:none}.land header .l-links a.l-mob{display:block;padding:14px 16px;border-top:1px solid #ffffff1f;color:#fff;font-weight:800}.land header{padding-left:16px;padding-right:16px}}
+.au-forgot{justify-self:end;margin-top:-8px;font-size:.9rem;font-weight:600}

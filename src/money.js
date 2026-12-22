@@ -1,6 +1,6 @@
 import {saspay} from './lib.js';
 export const notify=(sql,user,body,key=null)=>sql`insert into notifications(user_id,body,key) values(${user},${body},${key}) on conflict(key) do nothing`;
-const customer=u=>({email:`${u.phone.replace(/\D/g,'')}@coopec-net.app`,first_name:u.name.split(' ')[0],last_name:u.name.split(' ').slice(1).join(' ')||u.name,phone:u.phone});
+const customer=u=>({email:u.email||`${u.phone.replace(/\D/g,'')}@coopec-net.app`,first_name:u.name.split(' ')[0],last_name:u.name.split(' ').slice(1).join(' ')||u.name,phone:u.phone});
 
 export async function collect(env,sql,u,t){
   const[{n}]=await sql`select count(*)::int n from contributions where tontine_id=${t.id} and user_id=${u.id} and (status='paid' or (status='pending' and created_at>now()-interval '10 minutes'))`;

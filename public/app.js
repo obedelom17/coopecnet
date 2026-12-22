@@ -13,10 +13,10 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.className='on';clearTimeou
 async function api(path,body){
   const r=await fetch((window.API_URL||'')+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},body:body&&JSON.stringify(body)});
   const d=await r.json().catch(()=>({error:'Serveur injoignable'}));
-  if(!r.ok){if(r.status===401&&path!=='login')logout();throw Error(d.error)}return d;
+  if(!r.ok){if(r.status===401&&!['login','logout'].includes(path)){token=null;logout()}throw Error(d.error)}return d;
 }
 const run=async f=>{try{await f()}catch(e){toast(e.message)}};
-function logout(){localStorage.removeItem('token');token=me=null;location.hash='login'}
+function logout(){if(token)api('logout',{}).catch(()=>{});localStorage.removeItem('token');token=me=null;location.hash='login'}
 const list=(a,f,empty)=>`<ul>${a.map((x,i)=>`<li style="--i:${Math.min(i,12)}">${f(x)}</li>`).join('')||`<li>${empty}</li>`}</ul>`;
 const field=(n,label,type='text',extra='')=>`<label>${label}<input name="${n}" type="${type}" ${extra}></label>`;
 const submit=(fn)=>{const f=$('form');f.onsubmit=e=>{e.preventDefault();const b=f.querySelector('button:not([type=button])');b.disabled=true;run(()=>fn(Object.fromEntries(new FormData(f)))).finally(()=>b.disabled=false)}};
@@ -53,9 +53,11 @@ function auth(reg){
    <form><h2>${reg?T('Créer un compte','Create an account'):T('Connexion','Sign in')}</h2><p>${reg?T('Rejoignez votre tontine','Join your savings circle'):T('Accédez à votre espace','Access your account')}</p>
    <div class="au-tabs"><a href="#login" class="${reg?'':'on'}">${T('Connexion','Sign in')}</a><a href="#register" class="${reg?'on':''}">${T('Inscription','Sign up')}</a></div>
    ${reg?field('name',T('Nom complet','Full name'),'text','required autocomplete="name" placeholder="Ama Koffi"')+`<div class="au-two"><label>${T('Pays','Country')}<select name="country">${Object.keys(NETS).map(c=>`<option>${c}</option>`).join('')}</select></label><label>${T('Opérateur','Operator')}<select name="network"></select></label></div>`:''}
-   ${field('phone',T('Téléphone','Phone'),'tel','required autocomplete="tel" inputmode="tel" pattern="\\+[0-9 ]{8,18}" placeholder="+228 90 00 00 00"')}
+   ${field('email',T('E-mail','Email'),'email','required autocomplete="email" placeholder="vous@exemple.com"')}
+   ${reg?field('phone',T('Téléphone mobile money','Mobile money phone'),'tel','required autocomplete="tel" inputmode="tel" pattern="\\+[0-9 ]{8,18}" placeholder="+228 90 00 00 00"'):''}
    <label>${T('Mot de passe','Password')}<span class="au-pw"><input name="password" type="password" required minlength="8" autocomplete="${reg?'new-password':'current-password'}"><button type="button" id="eye" aria-label="${T('Afficher le mot de passe','Show password')}"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg></button></span>${reg?`<small>${T('8 caractères minimum','At least 8 characters')}</small>`:''}</label>
    ${reg?field('adminCode',T('Code organisateur (facultatif)','Organizer code (optional)'),'password','autocomplete="off"'):''}
+   ${reg?'':`<a class="au-forgot" href="#forgot">${T('Mot de passe oublié ?','Forgot password?')}</a>`}
    <button class="au-go">${reg?T('Créer le compte','Create account'):T('Se connecter','Sign in')}</button></form></div></div>`;
   if(reg){const c=$('[name=country]'),n=$('[name=network]'),fill=()=>n.innerHTML=NETS[c.value].map(([v,l])=>`<option value="${v}">${l}</option>`).join('');c.onchange=fill;fill()}
   $('#eye').onclick=()=>{const p=$('[name=password]');p.type=p.type==='password'?'text':'password'};
@@ -70,6 +72,11 @@ const badge=(x,l)=>`<span class="badge ${x}">${l}</span>`;
 const stateBadge=x=>badge(x==='Payée'?'paid':x==='En retard'?'failed':'pending',x);
 const initials=n=>`<i class="avatar">${esc(n.split(' ').map(w=>w[0]).slice(0,2).join(''))}</i>`;
 const head=(t,sub,act='')=>`<div class="head"><div><h2>${t}</h2><p class="mute">${sub}</p></div><div>${act}</div></div>`;
+function recover(reset){
+  const key=new URLSearchParams(location.search).get('token');
+  view.innerHTML=`<div class="au"><aside class="au-side" style="background-image:url(img/06.webp)"><a href="#" class="au-logo"><img src="img/logo-t.png" alt="COOPEC-NET"></a><div><h1>Retrouvez l’accès à votre compte</h1></div><small>COOPEC-NET</small></aside><div class="au-main"><form><h2>${reset?'Nouveau mot de passe':'Mot de passe oublié'}</h2>${reset?field('password','Nouveau mot de passe','password','required minlength="8" autocomplete="new-password"'):field('email','E-mail','email','required autocomplete="email"')}<button class="au-go">${reset?'Enregistrer':'Recevoir le lien'}</button><a href="#login">Retour à la connexion</a></form></div></div>`;
+  submit(async d=>{await api(reset?'reset':'forgot',reset?{...d,token:key}:d);toast(reset?'Mot de passe changé':'Si le compte existe, un e-mail arrive');if(reset){history.replaceState(null,'',location.pathname);location.hash='login'}});
+}
 async function space(tab){
   if(!view.querySelector('.head'))view.innerHTML=skeleton;
   me=await api('me');const u=me.user,adm=u.role==='admin',unread=me.notes.filter(n=>!n.read).length;
@@ -88,13 +95,13 @@ async function space(tab){
   if(tab==='history'){view.innerHTML=head('Historique','Cotisations et reversements.','<button id="csv">Exporter CSV</button>')+'<input id="q" placeholder="Rechercher : tontine, type, statut" aria-label="Rechercher"><div id="res"></div>';}
   if(tab==='alerts')view.innerHTML=head('Alertes',`${unread} non lues`,unread?'<button id="read">Tout marquer lu</button>':'')+`<div class="card">${list(me.notes,n=>`<span>${n.read?esc(n.body):'<b>'+esc(n.body)+'</b>'}</span><small>${D(n.created_at)}</small>`,'Aucune alerte.')}</div>`;
   if(tab==='profile'){
-    view.innerHTML=head('Profil',`${esc(u.phone)}, ${adm?'organisateur':'membre'}`)+`<div class="cols"><div class="card"><h3>Mes informations</h3><form id="info">${field('name','Nom complet','text',`required value="${esc(u.name)}"`)}<label>Pays<select name="country">${Object.keys(NETS).map(c=>`<option ${c===u.country?'selected':''}>${c}</option>`).join('')}</select></label><label>Opérateur de réception<select name="network"></select></label><button class="main">Enregistrer</button></form></div><div class="card"><h3>Sécurité</h3><form id="pw">${field('old','Mot de passe actuel','password','required')}${field('next','Nouveau mot de passe','password','required minlength="8"')}<button>Changer</button></form><p><button id="bye">Se déconnecter</button></p></div></div>`;
+    view.innerHTML=head('Profil',`${esc(u.email||'')}, ${esc(u.phone)}, ${adm?'organisateur':'membre'}`)+`<div class="cols"><div class="card"><h3>Mes informations</h3><form id="info">${field('name','Nom complet','text',`required value="${esc(u.name)}"`)}<label>Pays<select name="country">${Object.keys(NETS).map(c=>`<option ${c===u.country?'selected':''}>${c}</option>`).join('')}</select></label><label>Opérateur de réception<select name="network"></select></label><button class="main">Enregistrer</button></form></div><div class="card"><h3>Sécurité</h3><form id="pw">${field('old','Mot de passe actuel','password','required')}${field('next','Nouveau mot de passe','password','required minlength="8"')}<button>Changer</button></form><p><button id="bye">Se déconnecter</button></p></div></div>`;
     const c=$('[name=country]'),n=$('[name=network]'),fill=()=>n.innerHTML=NETS[c.value].map(([v,l])=>`<option value="${v}" ${v===u.network?'selected':''}>${l}</option>`).join('');c.onchange=fill;fill();$('#bye').onclick=logout;
   }
   const form=(id,f)=>{const el=$('#'+id);if(el)el.onsubmit=e=>{e.preventDefault();run(()=>f(Object.fromEntries(new FormData(el))))}};
   form('join',async d=>{location.hash='t/'+(await api('join',d)).id});
   form('info',async d=>{await api('profile',d);toast('Profil enregistré')});
-  form('pw',async d=>{await api('password',d);toast('Mot de passe changé');$('#pw').reset()});
+  form('pw',async d=>{const r=await api('password',d);if(r.token){token=r.token;localStorage.token=token}toast('Mot de passe changé');$('#pw').reset()});
   const bind=()=>document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>receipt(me.history[b.dataset.r]));
   if($('#q')){const show=()=>{const q=$('#q').value.toLowerCase();$('#res').innerHTML=ops(me.history.filter(h=>`${h.name} ${h.kind} ${ST[h.status]}`.toLowerCase().includes(q)));bind()};$('#q').oninput=show;show()}
   bind();
@@ -139,16 +146,17 @@ function create(){
   submit(async d=>{d.payout_date=d.payout_date||d.start_date;location.hash='t/'+(await api('tontines',d)).id});
 }
 function route(){
+  if(!location.hash.slice(1)&&new URLSearchParams(location.search).get('token'))return location.replace(location.search+'#reset');
   if(INSTALLED&&!location.hash.slice(1))return location.replace('#'+(token?'space':'login'));
   const[h,id]=location.hash.slice(1).split('/'),tabs=['space','tontines','plan','history','alerts','profile'];
   const app=!!token&&[...tabs,'t','new'].includes(h),on=h==='t'||h==='new'?'tontines':h;
-  document.body.className=app?'app':!h||(h!=='login'&&h!=='register')?'land':'auth';
+  document.body.className=app?'app':!['login','register','forgot','reset'].includes(h)?'land':'auth';
   $('#nav').innerHTML=app?[['space','Tableau de bord','M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z'],['tontines','Tontines','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8'],['plan','Échéancier','M4 5h16v16H4zM4 10h16M8 3v4M16 3v4'],['history','Historique','M4 12a8 8 0 1 0 3-6M4 4v5h5M12 8v5l3 2'],['alerts','Alertes','M6 17v-6a6 6 0 0 1 12 0v6l2 2H4zM10 22h4'],['profile','Profil','M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-8 15-8 16 0']].map(([k,l,i])=>`<a href="#${k}" ${on===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${i}"/></svg><span>${l}</span></a>`).join(''):'<div class="l-links">'+[['application','Télécharger'],['atouts','Atouts'],['etapes','Fonctionnement'],['formules','Formules'],['questions','Questions']].map(([k,l])=>`<button class="l-link" data-go="${k}">${l}</button>`).join('')+(token?'':'<a class="l-mob" href="#login">Connexion</a>')+'</div><div class="l-act">'+(token?'<a class="l-cta" href="#space">Mon espace</a>':'<a class="l-in" href="#login">Connexion</a><a class="l-cta" href="#register">S’inscrire</a>')+'<button class="l-burger" aria-label="Menu" aria-expanded="false"><i></i><i></i></button></div>';
   const hd=$('header'),bg=$('.l-burger'),menu=v=>{hd.classList.toggle('open',v);bg?.setAttribute('aria-expanded',v)};
   menu(false);if(bg)bg.onclick=()=>menu(!hd.classList.contains('open'));
   document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{menu(false);$('#'+b.dataset.go)?.scrollIntoView({behavior:'smooth'})});
   view.style.animation='none';view.offsetWidth;view.style.animation='';scrollTo(0,0);
-  run(async()=>{if(h==='login'||h==='register')auth(h==='register');else if(!h)home();else if(!token)location.hash='login';else if(tabs.includes(h))await space(h);else if(h==='t')await detail(id);else if(h==='new')create();else home()});
+  run(async()=>{if(h==='login'||h==='register')auth(h==='register');else if(h==='forgot'||h==='reset')recover(h==='reset');else if(!h)home();else if(!token)location.hash='login';else if(tabs.includes(h))await space(h);else if(h==='t')await detail(id);else if(h==='new')create();else home()});
 }
 onhashchange=route;route();
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');

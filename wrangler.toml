@@ -7,4 +7,6 @@ binding = "ASSETS"
 [triggers]
 crons = ["*/10 * * * *"]
 [vars]
+# URL « Auth » affichée dans la console Neon
+NEON_AUTH_URL = ""
 SASPAY_URL = "https://sandbox-api.saspay.me/api/v1"

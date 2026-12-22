@@ -1,5 +1,6 @@
 import {neon} from '@neondatabase/serverless';
-import {hashPass,sign,readToken,hmac,same,saspay} from './lib.js';
+import {hmac,same,saspay} from './lib.js';
+import {neonAuth,sessionUser} from './auth.js';
 import {collect,reconcile,cron,schedule,send,notify} from './money.js';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'GET,POST,OPTIONS'};
 const json=(d,status=200)=>Response.json(d,{status,headers:cors});
@@ -7,29 +8,45 @@ const fail=(m,s=400)=>{throw Object.assign(new Error(m),{http:s})};
 
 async function api(req,env,sql,path){
   const b=req.method==='POST'?await req.json().catch(()=>({})):{};
+  const origin=new URL(req.url).origin;
+  const auth=(p,o)=>neonAuth(env,origin,p,o);
+  const email=String(b.email||'').trim().toLowerCase();
   if(path==='register'){
     const phone=String(b.phone||'').replace(/[\s-]/g,'');
+    if(!/^\S+@\S+\.\S+$/.test(email))fail('Adresse e-mail invalide');
     if(!/^\+\d{8,15}$/.test(phone))fail('Numéro au format +228…');
     if(String(b.password||'').length<8)fail('Mot de passe : 8 caractères minimum');
     if(!b.name?.trim()||!b.network||!['TG','BJ','CI','SN','BF','ML','CM'].includes(b.country))fail('Champs incomplets ou pays non pris en charge');
+    const[taken]=await sql`select 1 x from users where phone=${phone}`;
+    if(taken)fail('Numéro déjà inscrit');
+    let r=await auth('/sign-up/email',{body:{email,password:b.password,name:b.name.trim().slice(0,60)}});
+    // Compte Neon déjà créé sans profil : connexion, puis création du profil.
+    if(!r.ok)r=await auth('/sign-in/email',{body:{email,password:b.password}});
+    if(!r.ok)fail('Inscription refusée : e-mail déjà utilisé ?');
+    if(!r.token)fail('Vérifiez votre e-mail, puis connectez-vous');
     const role=b.adminCode&&same(b.adminCode,env.ADMIN_CODE)?'admin':'member';
-    const[u]=await sql`insert into users(name,phone,pass,country,network,role) values(${b.name.trim().slice(0,60)},${phone},${await hashPass(b.password)},${b.country},${b.network},${role}) on conflict(phone) do nothing returning id`;
-    if(!u)fail('Numéro déjà inscrit');
-    return{token:await sign(env,u.id)};
+    await sql`insert into users(auth_id,email,name,phone,country,network,role) values(${r.data.user.id},${email},${b.name.trim().slice(0,60)},${phone},${b.country},${b.network},${role}) on conflict(auth_id) do nothing`;
+    return{token:r.token};
   }
   if(path==='login'){
-    const[u]=await sql`select * from users where phone=${String(b.phone||'').replace(/[\s-]/g,'')}`;
-    if(u?.locked_until>new Date())fail('Compte bloqué 15 minutes',429);
-    if(!u||!same(await hashPass(String(b.password),u.pass.split(':')[0]),u.pass)){
-      if(u)await sql`update users set fails=fails+1,locked_until=case when fails>=4 then now()+interval '15 minutes' end where id=${u.id}`;
-      fail('Identifiants incorrects',401);
-    }
-    await sql`update users set fails=0,locked_until=null where id=${u.id}`;
-    return{token:await sign(env,u.id)};
+    const r=await auth('/sign-in/email',{body:{email,password:String(b.password||'')}});
+    if(!r.ok||!r.token)fail(r.status===429?'Trop de tentatives, patientez':r.status===403?'E-mail non vérifié':'Identifiants incorrects',r.status===429?429:401);
+    return{token:r.token};
   }
-  const uid=await readToken(env,req.headers.get('Authorization')?.slice(7));
-  const[u]=uid?await sql`select * from users where id=${uid}`:[];
+  if(path==='forgot'){
+    await auth('/request-password-reset',{body:{email,redirectTo:origin+'/'}});
+    return{ok:1}; // Réponse identique, que le compte existe ou non.
+  }
+  if(path==='reset'){
+    const r=await auth('/reset-password',{body:{token:String(b.token),newPassword:String(b.password)}});
+    if(!r.ok)fail('Lien expiré ou mot de passe trop court');
+    return{ok:1};
+  }
+  const token=req.headers.get('Authorization')?.slice(7);
+  const session=await sessionUser(env,origin,token);
+  const[u]=session?await sql`select * from users where auth_id=${session.id}`:[];
   if(!u)fail('Connexion requise',401);
+  if(path==='logout'){await auth('/sign-out',{token,body:{}});return{ok:1}}
   const admin=()=>u.role==='admin'||fail('Réservé à l’organisateur',403);
   const log=(a,d)=>sql`insert into audit(actor,action,detail) values(${u.id},${a},${d})`;
   const tontine=async id=>(await sql`select * from tontines where id=${+id}`)[0]||fail('Tontine introuvable',404);
@@ -40,16 +57,16 @@ async function api(req,env,sql,path){
     const tontines=await sql`select t.*,(select count(*)::int from members where tontine_id=t.id) members,exists(select 1 from members where tontine_id=t.id and user_id=${u.id}) is_member,(select count(*)::int from contributions where tontine_id=t.id and user_id=${u.id} and status='paid') paid from tontines t where t.owner_id=${u.id} or exists(select 1 from members m where m.tontine_id=t.id and m.user_id=${u.id}) order by t.id desc`;
     const history=await sql`select * from (select 'Cotisation' kind,c.id,c.amount,c.status,c.created_at,t.name from contributions c join tontines t on t.id=c.tontine_id where c.user_id=${u.id} union all select 'Reversement',p.id,p.amount,p.status,p.created_at,t.name from payouts p join tontines t on t.id=p.tontine_id where p.user_id=${u.id}) x order by created_at desc limit 100`;
     const notes=await sql`select body,read,created_at from notifications where user_id=${u.id} order by id desc limit 30`;
-    return{user:{id:u.id,name:u.name,phone:u.phone,role:u.role,country:u.country,network:u.network},tontines,history,notes};
+    return{user:{id:u.id,email:u.email,name:u.name,phone:u.phone,role:u.role,country:u.country,network:u.network},tontines,history,notes};
   }
   if(path==='profile'){
     if(!b.name?.trim()||!b.network||!['TG','BJ','CI','SN','BF','ML','CM'].includes(b.country))fail('Pays non pris en charge');
     await sql`update users set name=${b.name.trim().slice(0,60)},country=${b.country},network=${b.network} where id=${u.id}`;return{ok:1};
   }
   if(path==='password'){
-    if(!same(await hashPass(String(b.old),u.pass.split(':')[0]),u.pass))fail('Ancien mot de passe incorrect');
-    if(String(b.next||'').length<8)fail('8 caractères minimum');
-    await sql`update users set pass=${await hashPass(b.next)} where id=${u.id}`;return{ok:1};
+    const r=await auth('/change-password',{token,body:{currentPassword:String(b.old),newPassword:String(b.next),revokeOtherSessions:true}});
+    if(!r.ok)fail('Mot de passe actuel incorrect ou nouveau trop court');
+    return{ok:1,token:r.token};
   }
   if(path==='read'){await sql`update notifications set read=true where user_id=${u.id}`;return{ok:1}}
   if(path==='join'){
