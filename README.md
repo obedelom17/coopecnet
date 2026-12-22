@@ -24,3 +24,4 @@ Actions > Mobile : artefacts `apk` et `ipa`.
 APK de test (debug). IPA non signée : compte Apple Developer requis.
 # coopecnet
 # coopecnet
+# coopecnet
