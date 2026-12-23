@@ -7,8 +7,6 @@ function motion(){
   ctx?.revert();if(calm)return;
   ctx=gsap.context(()=>{
     if(view.querySelector('.hx')){
-      gsap.utils.toArray('.l-bento article,.l-steps li,.l-two article,.l-get article,.l-end div').forEach(e=>gsap.from(e,{y:60,opacity:0,duration:.9,ease:'power3.out',scrollTrigger:{trigger:e,start:'top 90%'}}));
-      gsap.utils.toArray('.l-bento img,.l-end img').forEach(e=>gsap.fromTo(e,{scale:1.18},{scale:1,ease:'none',scrollTrigger:{trigger:e,start:'top bottom',end:'bottom top',scrub:true}}));
     }else{
       gsap.from('.head>*',{x:-30,opacity:0,stagger:.08,duration:.7,ease:'power3.out'});
       gsap.from('tbody tr,.people span,.split form>*',{y:18,opacity:0,stagger:.04,duration:.5,delay:.2,clearProps:'all'});
@@ -36,3 +34,4 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.prevent
 // Image d’en-tête selon la page
 const tag=()=>view.dataset.p=location.hash.slice(1).split('/')[0];
 addEventListener('hashchange',tag);tag();
+

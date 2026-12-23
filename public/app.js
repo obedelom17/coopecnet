@@ -23,25 +23,13 @@ const submit=(fn)=>{const f=$('form');f.onsubmit=e=>{e.preventDefault();const b=
 
 function home(){
   const go=token?'space':'register',cta=token?'Ouvrir mon espace':'Créer mon compte';
-  const ft=[['05','Payez depuis votre téléphone','Flooz, Mixx et d’autres opérateurs de la zone franc.','wide'],['02','Montants privés','Les membres voient les noms, pas les sommes.',''],['08','Suivi rigoureux','Échéancier, retards, reçus et export.',''],['07','Reversement à la date prévue','Automatique une fois le paiement configuré, ou manuel.','wide']];
   const apk=window.APK_URL||'/downloads/coopec-net.apk',web='#'+(token?'space':'login');
   const android=`<a href="${apk}" download class="btn main">Télécharger l’application Android</a>`,
    ios=window.IOS_URL?`<a href="${window.IOS_URL}" class="btn main">Installer sur iPhone</a>`:`<button class="btn main" data-ios>Installer sur iPhone</button>`,
    site=c=>`<a href="${web}" class="btn ${c}">Ouvrir la version web</a>`;
   const hero=DEVICE==='android'?android+site(''):DEVICE==='ios'?ios+site(''):site('main')+'<a class="btn" href="#register">Créer un compte</a>';
   const where=[['android','Android','Fichier APK à installer.',android],['ios','iPhone','Ajout à l’écran d’accueil.',ios],['web','Ordinateur','Rien à installer.',site('main')]].sort((a,b)=>(b[0]===DEVICE)-(a[0]===DEVICE));
-  view.innerHTML=`<div class="hx"><i class="hx-glow"></i>
-  <div class="hx-copy"><span class="hx-tag">Tontine nouvelle génération</span><h1>Une tontine fluide pour garder le contrôle de votre épargne</h1><p>Cotisez par mobile money, suivez chaque échéance et recevez vos fonds à la date prévue.</p><div>${hero}</div></div>
-  <div class="hx-stage" aria-hidden="true"><div class="hx-hand"><img src="img/main.webp" alt="" width="770" height="716"></div>
-    <div class="hx-note"><small>Exemple : reversement</small><strong>147 000 F</strong></div></div></div>
-  <div class="l-ops">${['Flooz','Mixx by Yas','MTN MoMo','Orange Money','Moov Money','Wave'].map(o=>`<span>${o}</span>`).join('')}</div>
-  <section class="l-sec" id="application"><h2>Accédez à l’application</h2><div class="l-get">${where.map(([k,t,p,btn])=>`<article class="${k===DEVICE?'here':''}"><h3>${t}</h3><p>${p}</p>${btn}</article>`).join('')}</div></section>
-  <section class="l-sec" id="atouts"><h2>Tout le cahier de tontine, sans le cahier</h2><div class="l-bento">${ft.map(([n,t,p,w])=>`<article class="${w}"><img src="img/${n}.webp" alt=""><div><h3>${t}</h3><p>${p}</p></div></article>`).join('')}</div></section>
-  <section class="l-sec" id="etapes"><h2>Quatre étapes</h2><ol class="l-steps">${[['Inscrivez-vous','Nom, numéro et opérateur.'],['Entrez le code','Reçu de votre organisateur.'],['Cotisez','Chaque semaine ou chaque mois.'],['Recevez','Sur votre numéro mobile money.']].map(([t,p])=>`<li><h3>${t}</h3><p>${p}</p></li>`).join('')}</ol></section>
-  <section class="l-sec" id="formules"><h2>Choisissez votre formule</h2><div class="l-two">${[['09','Tontine épargne','Chacun récupère ses propres cotisations à l’échéance, frais déduits.'],['06','Tontine tournante','À chaque tour, un membre reçoit la cagnotte du groupe.']].map(([n,t,p])=>`<article><img src="img/${n}.webp" alt=""><h3>${t}</h3><p>${p}</p></article>`).join('')}</div></section>
-  <section class="l-sec l-faq" id="questions"><h2>Questions fréquentes</h2><div>${[['Qui détient l’argent ?','L’organisateur, sur son compte SasPay.'],['Les autres voient-ils mes montants ?','Non. L’organisateur voit tout, les membres seulement les noms.'],['Puis-je payer en espèces ?','Oui. L’organisateur enregistre la cotisation.'],['Que se passe-t-il si un reversement échoue ?','Il apparaît comme échoué et peut être relancé.']].map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>
-  <section class="l-end"><img src="img/06.webp" alt=""><div><h2>Votre groupe est prêt ?</h2><a class="btn main" href="#${go}">${cta}</a></div></section>
-  <footer class="l-foot"><img src="img/logo-t.png" alt="COOPEC-NET"><p>Coopérative d’épargne. Lomé, Togo.</p><nav><a href="#register">Créer un compte</a><a href="#login">Se connecter</a></nav></footer>`;
+  renderHome({go,cta,hero,where});
   view.querySelectorAll('[data-ios]').forEach(x=>x.onclick=iosHelp);
   // Masque le bouton Android si le fichier APK n’est pas publié.
   if(!window.APK_URL)fetch(apk,{method:'HEAD'}).then(r=>{if(!r.ok||/html/.test(r.headers.get('content-type')||''))view.querySelectorAll('a[download]').forEach(a=>a.hidden=true)}).catch(()=>{});
