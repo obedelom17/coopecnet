@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s),view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const F=n=>Number(n).toLocaleString('fr-FR')+' F',D=d=>new Date(d).toLocaleDateString('fr-FR');
+const F=n=>localStorage.hide?'••• ••• F':Number(n).toLocaleString('fr-FR')+' F',D=d=>new Date(d).toLocaleDateString('fr-FR');
 const ST={paid:'Confirmé',pending:'En attente',processing:'En cours',failed:'Échoué'};
 // Codes opérateurs : à confirmer via Organisateur > Opérateurs (GET /countries/).
 const NETS={TG:[['moov_tg','Flooz'],['togocel_tg','Mixx by Yas']],BJ:[['mtn_bj','MTN'],['moov_bj','Moov']],CI:[['orange_ci','Orange'],['mtn_ci','MTN'],['wave_ci','Wave']],SN:[['orange_sn','Orange'],['wave_sn','Wave']],BF:[['orange_bf','Orange'],['moov_bf','Moov']],ML:[['orange_ml','Orange']],CM:[['mtn_cm','MTN'],['orange_cm','Orange']]};
@@ -104,10 +104,11 @@ async function space(tab){
   if($('#ops'))$('#ops').onclick=()=>run(async()=>$('#out').textContent=JSON.stringify(await api('admin/countries'),null,1));
 }
 function receipt(h){
-  const text=`COOPEC-NET\n${h.kind} : ${F(h.amount)}\nTontine : ${h.name}\nDate : ${D(h.created_at)}\nStatut : ${ST[h.status]}\nRéférence : ${h.kind[0]}-${h.id}`;
-  const d=document.createElement('dialog');d.innerHTML=`<img src="img/icon-192.png" alt=""><pre>${esc(text)}</pre><button class="main">Partager</button> <button>Fermer</button>`;
+  const d=document.createElement('dialog');d.className='receipt';
+  d.innerHTML=`<img src="img/logo-t.png" alt="COOPEC-NET"><small>Reçu ${h.id==='SPECIMEN'?'spécimen':'de '+esc(h.kind.toLowerCase())}</small><strong>${F(h.amount)}</strong><dl>${[['N° de série',`CN-${h.kind[0]}-${String(h.id).padStart(6,'0')}`],['Tontine',h.name],['Horodatage',new Date(h.created_at).toLocaleString('fr-FR')],['Moyen',h.method||(NETS[me?.user.country]?.find(n=>n[0]===me.user.network)||[])[1]||'Mobile Money'],['Statut',ST[h.status]]].map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><button class="main">Imprimer / PDF</button> <button>Télécharger</button> <button>Fermer</button>`;
   document.body.append(d);d.showModal();d.onclose=()=>d.remove();
-  const[share,close]=d.querySelectorAll('button');close.onclick=()=>d.close();share.onclick=()=>run(async()=>{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);toast('Reçu copié')}});
+  const[p,dl,x]=d.querySelectorAll('button');x.onclick=()=>d.close();p.onclick=()=>print();
+  dl.onclick=()=>{const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([d.querySelector('small').textContent+'\n'+d.querySelector('strong').textContent+'\n'+d.querySelector('dl').innerText],{type:'text/plain'})),download:'recu-coopec-net.txt'});a.click()};
 }
 function csv(name,rows){
   const text=rows.map(r=>r.map(v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return`"${v.replace(/"/g,'""')}"`}).join(';')).join('\n');
@@ -171,3 +172,8 @@ function enhance(){
 new MutationObserver(enhance).observe(view,{childList:true});enhance();
 
 addEventListener('scroll',()=>$('header').classList.toggle('solid',scrollY>24),{passive:true});
+
+// Mode confidentialité
+document.body.insertAdjacentHTML('beforeend','<button id="eye-all" aria-label="Masquer les montants"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg></button>');
+const eye=$('#eye-all'),mark=()=>eye.setAttribute('aria-pressed',!!localStorage.hide);mark();
+eye.onclick=()=>{localStorage.hide?localStorage.removeItem('hide'):localStorage.hide=1;mark();const y=scrollY;route();setTimeout(()=>scrollTo(0,y),250)};
