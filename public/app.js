@@ -32,9 +32,7 @@ function home(){
   const where=[['android','Android','Fichier APK à installer.',android],['ios','iPhone','Ajout à l’écran d’accueil.',ios],['web','Ordinateur','Rien à installer.',site('main')]].sort((a,b)=>(b[0]===DEVICE)-(a[0]===DEVICE));
   view.innerHTML=`<div class="hx"><i class="hx-glow"></i>
   <div class="hx-copy"><span class="hx-tag">Tontine nouvelle génération</span><h1>Une tontine fluide pour garder le contrôle de votre épargne</h1><p>Cotisez par mobile money, suivez chaque échéance et recevez vos fonds à la date prévue.</p><div>${hero}</div></div>
-  <div class="hx-stage" aria-hidden="true"><div class="hx-hand"><i class="hx-palm"></i><i class="hx-f f1"></i><i class="hx-f f2"></i><i class="hx-f f3"></i><i class="hx-f f4"></i>
-    <div class="hx-phone"><div class="hx-screen"><u></u><small>Bonjour, Ama</small><small>Total cotisé</small><strong>75 000 F</strong><div class="hx-acts"><b>Cotiser</b><b>Reçus</b><b>Alertes</b></div><div class="hx-card"><small>Tontine du marché</small><span>5 sur 10 échéances</span><em></em></div><div class="hx-card"><small>Prochaine cotisation</small><span>15 000 F, vendredi</span></div></div></div>
-    <i class="hx-thumb"></i></div>
+  <div class="hx-stage" aria-hidden="true"><div class="hx-hand"><img src="img/main.webp" alt="" width="770" height="716"></div>
     <div class="hx-note"><small>Exemple : reversement</small><strong>147 000 F</strong></div></div></div>
   <div class="l-ops">${['Flooz','Mixx by Yas','MTN MoMo','Orange Money','Moov Money','Wave'].map(o=>`<span>${o}</span>`).join('')}</div>
   <section class="l-sec" id="application"><h2>Accédez à l’application</h2><div class="l-get">${where.map(([k,t,p,btn])=>`<article class="${k===DEVICE?'here':''}"><h3>${t}</h3><p>${p}</p>${btn}</article>`).join('')}</div></section>
