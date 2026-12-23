@@ -31,3 +31,13 @@ APK de test (debug). IPA non signée : compte Apple Developer requis.
 3. Neon > Auth > Domaines : ajouter l’adresse Pages.
 4. Garder la vérification d’e-mail à l’inscription désactivée.
 5. Production : SMTP personnalisé.
+
+## APK sur Pages
+Pages ne contient pas l’APK : le bouton Android est masqué. Pour l’afficher, ajouter dans `public/config.js` :
+`window.APK_URL='https://<adresse-du-worker>/downloads/coopec-net.apk';`
+
+## Diagnostic
+`/api/health` : à supprimer de `src/index.js` avant la production.
+
+## Limite connue
+Un reversement resté « En cours » sans référence SasPay (coupure réseau) se vérifie à la main sur SasPay.

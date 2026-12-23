@@ -1,15 +1,20 @@
 import {neon} from '@neondatabase/serverless';
 import {hmac,same,saspay} from './lib.js';
 import {neonAuth,sessionUser} from './auth.js';
+import {due,closed} from './rules.js';
 import {collect,reconcile,cron,schedule,send,notify} from './money.js';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'GET,POST,OPTIONS'};
 const json=(d,status=200)=>Response.json(d,{status,headers:cors});
 const fail=(m,s=400)=>{throw Object.assign(new Error(m),{http:s})};
 
 async function api(req,env,sql,path){
-  const b=req.method==='POST'?await req.json().catch(()=>({})):{};
+  const b=req.method==='POST'?(await req.json().catch(()=>null))||{}:{};
   const origin=new URL(req.url).origin;
-  const auth=(p,o)=>neonAuth(env,origin,p,o);
+  const auth=async(p,o)=>{
+    let r;try{r=await neonAuth(env,origin,p,o)}catch(e){console.log(e);fail('Service de connexion injoignable : vérifiez NEON_AUTH_URL',502)}
+    if(/origin|callback.?url/i.test(`${r.data?.code} ${r.data?.message}`))fail(`Domaine non autorisé : ajoutez ${origin} dans Neon Auth`,403);
+    return r;
+  };
   const email=String(b.email||'').trim().toLowerCase();
   if(path==='register'){
     const phone=String(b.phone||'').replace(/[\s-]/g,'');
@@ -22,7 +27,7 @@ async function api(req,env,sql,path){
     let r=await auth('/sign-up/email',{body:{email,password:b.password,name:b.name.trim().slice(0,60)}});
     // Compte Neon déjà créé sans profil : connexion, puis création du profil.
     if(!r.ok)r=await auth('/sign-in/email',{body:{email,password:b.password}});
-    if(!r.ok)fail('Inscription refusée : e-mail déjà utilisé ?');
+    if(!r.ok)fail('Inscription refusée : '+(r.data?.message||'e-mail déjà utilisé ?'));
     if(!r.token)fail('Vérifiez votre e-mail, puis connectez-vous');
     const role=b.adminCode&&same(b.adminCode,env.ADMIN_CODE)?'admin':'member';
     await sql`insert into users(auth_id,email,name,phone,country,network,role) values(${r.data.user.id},${email},${b.name.trim().slice(0,60)},${phone},${b.country},${b.network},${role}) on conflict(auth_id) do nothing`;
@@ -53,8 +58,9 @@ async function api(req,env,sql,path){
   const[root,id,action]=path.split('/');
 
   if(root==='me'){
-    await reconcile(env,sql);
+    await reconcile(env,sql,u.id,5);
     const tontines=await sql`select t.*,(select count(*)::int from members where tontine_id=t.id) members,exists(select 1 from members where tontine_id=t.id and user_id=${u.id}) is_member,(select count(*)::int from contributions where tontine_id=t.id and user_id=${u.id} and status='paid') paid from tontines t where t.owner_id=${u.id} or exists(select 1 from members m where m.tontine_id=t.id and m.user_id=${u.id}) order by t.id desc`;
+    for(const t of tontines)t.periods=due(t,t.members);
     const history=await sql`select * from (select 'Cotisation' kind,c.id,c.amount,c.status,c.created_at,t.name from contributions c join tontines t on t.id=c.tontine_id where c.user_id=${u.id} union all select 'Reversement',p.id,p.amount,p.status,p.created_at,t.name from payouts p join tontines t on t.id=p.tontine_id where p.user_id=${u.id}) x order by created_at desc limit 100`;
     const notes=await sql`select body,read,created_at from notifications where user_id=${u.id} order by id desc limit 30`;
     return{user:{id:u.id,email:u.email,name:u.name,phone:u.phone,role:u.role,country:u.country,network:u.network},tontines,history,notes};
@@ -72,7 +78,10 @@ async function api(req,env,sql,path){
   if(path==='join'){
     const[t]=await sql`select * from tontines where code=${String(b.code||'').trim().toUpperCase()}`;
     if(!t)fail('Code inconnu');
-    if(t.mode==='rotative'&&new Date(t.start_date)<new Date())fail('Tour déjà commencé');
+    const[already]=await sql`select 1 x from members where tontine_id=${t.id} and user_id=${u.id}`;
+    if(already)return{id:t.id};
+    if(closed(t))fail('Tontine clôturée');
+    if(t.mode==='rotative'&&new Date(t.start_date).toISOString().slice(0,10)<new Date().toISOString().slice(0,10))fail('Tour déjà commencé');
     if(t.mode==='rotative'){const[{n}]=await sql`select count(*)::int n from members where tontine_id=${t.id} and user_id<>${u.id}`;if(n>=t.periods)fail('Groupe complet')}
     await sql`insert into members(tontine_id,user_id) values(${t.id},${u.id}) on conflict do nothing`;
     await notify(sql,t.owner_id,`${u.name} a rejoint ${t.name}`);
@@ -80,16 +89,26 @@ async function api(req,env,sql,path){
   }
   if(root==='tontines'&&!id){
     admin();
+    const name=String(b.name||'').trim().slice(0,80),date=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d));
+    if(!name)fail('Nom obligatoire');
+    if(!['epargne','rotative'].includes(b.mode)||!['weekly','monthly'].includes(b.frequency))fail('Type ou rythme invalide');
+    if(!Number.isInteger(+b.amount)||+b.amount<100||+b.amount>10000000)fail('Montant : entier de 100 à 10 000 000');
+    if(!Number.isInteger(+b.periods)||+b.periods<1||+b.periods>104)fail('Échéances : de 1 à 104');
+    if(!(+b.fee_pct>=0&&+b.fee_pct<=20))fail('Frais : de 0 à 20 %');
+    if(!date(b.start_date)||!date(b.payout_date))fail('Dates invalides');
+    if(b.payout_date<b.start_date)fail('Reversement avant le début');
     const code=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('');
-    const[t]=await sql`insert into tontines(name,code,mode,frequency,amount,periods,fee_pct,start_date,payout_date,auto_payout,owner_id) values(${b.name},${code},${b.mode},${b.frequency},${+b.amount},${+b.periods},${+b.fee_pct||0},${b.start_date},${b.payout_date},${!!b.auto_payout},${u.id}) returning id`;
-    await log('create',b.name);return t;
+    const[t]=await sql`insert into tontines(name,code,mode,frequency,amount,periods,fee_pct,start_date,payout_date,auto_payout,owner_id) values(${name},${code},${b.mode},${b.frequency},${+b.amount},${+b.periods},${+b.fee_pct||0},${b.start_date},${b.payout_date},${!!b.auto_payout},${u.id}) returning id`;
+    await log('create',name);return t;
   }
   if(root==='tontine'){
     const t=await tontine(id);
+    const[{m:size}]=await sql`select count(*)::int m from members where tontine_id=${t.id}`;
+    t.periods=due(t,size);
     const[member]=await sql`select 1 x from members where tontine_id=${t.id} and user_id=${u.id}`;
     const owner=u.role==='admin'&&t.owner_id===u.id;
     if(!member&&!owner)fail('Accès refusé',403);
-    if(action==='pay'){if(!member)fail('Non inscrit');return collect(env,sql,u,t)}
+    if(action==='pay'){if(!member)fail('Non inscrit');return collect(env,sql,u,(await tontine(id)))}
     if(!action){
       // Confidentialité : les montants des autres ne sortent jamais pour un membre.
       if(!owner){
@@ -103,12 +122,15 @@ async function api(req,env,sql,path){
     if(!owner)fail('Réservé à l’organisateur',403);
     if(action==='cash'){
       if(!(await sql`select 1 x from members where tontine_id=${t.id} and user_id=${+b.user}`).length)fail('Membre inconnu');
+      if(closed(t))fail('Tontine clôturée');
+      const[{n}]=await sql`select count(*)::int n from contributions where tontine_id=${t.id} and user_id=${+b.user} and status='paid'`;
+      if(n>=t.periods)fail('Cotisations déjà complètes');
       await sql`insert into contributions(tontine_id,user_id,amount,status,method,paid_at) values(${t.id},${+b.user},${t.amount},'paid','cash',now())`;
       await log('cash',`${t.id}:${b.user}`);return{ok:1};
     }
     if(action==='payout'){
-      await schedule(sql,t);
-      const list=await sql`select * from payouts where tontine_id=${t.id} and status='pending' limit 15`;
+      await schedule(sql,await tontine(id));
+      const list=await sql`select * from payouts where tontine_id=${t.id} and status='pending' limit 8`;
       for(const p of list)await send(env,sql,p);
       await log('payout',t.id);return{sent:list.length};
     }
@@ -149,11 +171,17 @@ export default{
     try{
       if(path==='webhook'){
         const raw=await req.text(),ts=req.headers.get('X-Webhook-Timestamp');
-        if(Math.abs(Date.now()/1000-ts)>300||!same(req.headers.get('X-Webhook-Signature'),await hmac(env.SASPAY_WEBHOOK_SECRET,`${ts}.${raw}`)))return json({error:'signature'},401);
+        if(!ts||!env.SASPAY_WEBHOOK_SECRET||Math.abs(Date.now()/1000-ts)>300||!same(req.headers.get('X-Webhook-Signature'),await hmac(env.SASPAY_WEBHOOK_SECRET,`${ts}.${raw}`)))return json({error:'signature'},401);
         await reconcile(env,sql);return json({ok:1});
       }
       return json(await api(req,env,sql,path));
-    }catch(e){console.log(e);return json({error:e.http||e.status?e.message:'Erreur serveur'},e.http||(e.status?502:400))}
+    }catch(e){
+      console.log(e);
+      if(e.http||e.status)return json({error:e.message},e.http||502);
+      const m=String(e.message);
+      const hint=/does not exist/.test(m)?'Base non initialisée : exécutez schema.sql':/password authentication|connecting to database/i.test(m)?'Base inaccessible : vérifiez DATABASE_URL':/^(Cotisations|Paiement|Tontine)/.test(m)?m:null;
+      return json({error:hint||'Erreur serveur'},hint===m?400:500);
+    }
   },
   async scheduled(_,env){await cron(env,neon(env.DATABASE_URL))}
 };

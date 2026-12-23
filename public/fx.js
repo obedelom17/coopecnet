@@ -1,12 +1,12 @@
 // Mouvement, thème, palette de commandes
 gsap.registerPlugin(ScrollTrigger);
+gsap.config({nullTargetWarn:false});
 let ctx,last='';
 function motion(){
   const key=location.hash+view.firstElementChild?.className;if(key===last||view.querySelector('.sk'))return;last=key;
   ctx?.revert();if(calm)return;
   ctx=gsap.context(()=>{
-    if(view.querySelector('.l-hero')){
-      gsap.from('.l-text>*',{y:50,opacity:0,stagger:.12,duration:1,ease:'expo.out'});
+    if(view.querySelector('.hx')){
       gsap.utils.toArray('.l-bento article,.l-steps li,.l-two article,.l-get article,.l-end div').forEach(e=>gsap.from(e,{y:60,opacity:0,duration:.9,ease:'power3.out',scrollTrigger:{trigger:e,start:'top 90%'}}));
       gsap.utils.toArray('.l-bento img,.l-end img').forEach(e=>gsap.fromTo(e,{scale:1.18},{scale:1,ease:'none',scrollTrigger:{trigger:e,start:'top bottom',end:'bottom top',scrub:true}}));
     }else{

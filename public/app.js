@@ -11,7 +11,7 @@ const DEVICE=/android/i.test(navigator.userAgent)?'android':/iphone|ipad|ipod/i.
 const INSTALLED=!!window.Capacitor?.isNativePlatform?.()||matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const toast=m=>{const t=$('#toast');t.textContent=m;t.className='on';clearTimeout(t.h);t.h=setTimeout(()=>t.className='',3500)};
 async function api(path,body){
-  const r=await fetch((window.API_URL||'')+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},body:body&&JSON.stringify(body)});
+  const r=await fetch((window.API_URL||'')+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},body:body&&JSON.stringify(body)}).catch(()=>{throw Error('Serveur injoignable, vérifiez la connexion')});
   const d=await r.json().catch(()=>({error:'Serveur injoignable'}));
   if(!r.ok){if(r.status===401&&!['login','logout'].includes(path)){token=null;logout()}throw Error(d.error)}return d;
 }
@@ -30,7 +30,12 @@ function home(){
    site=c=>`<a href="${web}" class="btn ${c}">Ouvrir la version web</a>`;
   const hero=DEVICE==='android'?android+site(''):DEVICE==='ios'?ios+site(''):site('main')+'<a class="btn" href="#register">Créer un compte</a>';
   const where=[['android','Android','Fichier APK à installer.',android],['ios','iPhone','Ajout à l’écran d’accueil.',ios],['web','Ordinateur','Rien à installer.',site('main')]].sort((a,b)=>(b[0]===DEVICE)-(a[0]===DEVICE));
-  view.innerHTML=`<div class="l-hero">${['04','09','06'].map((n,i)=>`<i style="background-image:url(img/${n}.webp);animation-delay:${i*7}s"></i>`).join('')}<div class="l-text"><h1>Épargnez ensemble, recevez à la date prévue</h1><p>COOPEC-NET réunit votre tontine au même endroit : cotisations mobile money, échéances et reversements.</p><div>${hero}</div></div></div>
+  view.innerHTML=`<div class="hx"><i class="hx-glow"></i>
+  <div class="hx-copy"><span class="hx-tag">Tontine nouvelle génération</span><h1>Une tontine fluide pour garder le contrôle de votre épargne</h1><p>Cotisez par mobile money, suivez chaque échéance et recevez vos fonds à la date prévue.</p><div>${hero}</div></div>
+  <div class="hx-stage" aria-hidden="true"><div class="hx-hand"><i class="hx-palm"></i><i class="hx-f f1"></i><i class="hx-f f2"></i><i class="hx-f f3"></i><i class="hx-f f4"></i>
+    <div class="hx-phone"><div class="hx-screen"><u></u><small>Bonjour, Ama</small><small>Total cotisé</small><strong>75 000 F</strong><div class="hx-acts"><b>Cotiser</b><b>Reçus</b><b>Alertes</b></div><div class="hx-card"><small>Tontine du marché</small><span>5 sur 10 échéances</span><em></em></div><div class="hx-card"><small>Prochaine cotisation</small><span>15 000 F, vendredi</span></div></div></div>
+    <i class="hx-thumb"></i></div>
+    <div class="hx-note"><small>Exemple : reversement</small><strong>147 000 F</strong></div></div></div>
   <div class="l-ops">${['Flooz','Mixx by Yas','MTN MoMo','Orange Money','Moov Money','Wave'].map(o=>`<span>${o}</span>`).join('')}</div>
   <section class="l-sec" id="application"><h2>Accédez à l’application</h2><div class="l-get">${where.map(([k,t,p,btn])=>`<article class="${k===DEVICE?'here':''}"><h3>${t}</h3><p>${p}</p>${btn}</article>`).join('')}</div></section>
   <section class="l-sec" id="atouts"><h2>Tout le cahier de tontine, sans le cahier</h2><div class="l-bento">${ft.map(([n,t,p,w])=>`<article class="${w}"><img src="img/${n}.webp" alt=""><div><h3>${t}</h3><p>${p}</p></div></article>`).join('')}</div></section>
@@ -40,6 +45,8 @@ function home(){
   <section class="l-end"><img src="img/06.webp" alt=""><div><h2>Votre groupe est prêt ?</h2><a class="btn main" href="#${go}">${cta}</a></div></section>
   <footer class="l-foot"><img src="img/logo-t.png" alt="COOPEC-NET"><p>Coopérative d’épargne. Lomé, Togo.</p><nav><a href="#register">Créer un compte</a><a href="#login">Se connecter</a></nav></footer>`;
   view.querySelectorAll('[data-ios]').forEach(x=>x.onclick=iosHelp);
+  // Masque le bouton Android si le fichier APK n’est pas publié.
+  if(!window.APK_URL)fetch(apk,{method:'HEAD'}).then(r=>{if(!r.ok||/html/.test(r.headers.get('content-type')||''))view.querySelectorAll('a[download]').forEach(a=>a.hidden=true)}).catch(()=>{});
 }
 function iosHelp(){
   const d=document.createElement('dialog');d.innerHTML=`<img src="img/icon-192.png" alt=""><h3>Installer sur iPhone</h3><ol class="l-ios"><li>Ouvrez ce site dans Safari.</li><li>Touchez le bouton Partager.</li><li>Choisissez « Sur l’écran d’accueil ».</li><li>Touchez « Ajouter ».</li></ol><button class="main">Compris</button>`;
@@ -65,7 +72,8 @@ function auth(reg){
   submit(async d=>{token=(await api(reg?'register':'login',d)).token;localStorage.token=token;location.hash='space'});
 }
 const freq=t=>t.frequency==='weekly'?'semaine':'mois';
-const dates=t=>Array.from({length:t.periods},(_,k)=>{const d=new Date(t.start_date);t.frequency==='weekly'?d.setDate(d.getDate()+7*k):d.setMonth(d.getMonth()+k);return{t,k:k+1,d,state:k<t.paid?'Payée':d<new Date(new Date().setHours(0,0,0,0))?'En retard':'À venir'}});
+const addPeriods=(date,f,n)=>{const d=new Date(date);if(f==='weekly'){d.setDate(d.getDate()+7*n);return d}const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d};
+const dates=t=>Array.from({length:t.periods},(_,k)=>{const d=addPeriods(t.start_date,t.frequency,k);return{t,k:k+1,d,state:k<t.paid?'Payée':d<new Date(new Date().setHours(0,0,0,0))?'En retard':'À venir'}});
 const kpis=a=>`<div class="kpis">${a.map(([l,v,n])=>`<div class="card"><small>${l}</small><strong>${v}</strong><small>${n||''}</small></div>`).join('')}</div>`;
 const table=(head,rows,empty)=>`<div class="card scroll"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${head.length}">${empty}</td></tr>`}</tbody></table></div>`;
 const badge=(x,l)=>`<span class="badge ${x}">${l}</span>`;
@@ -121,7 +129,7 @@ function csv(name,rows){
 }
 async function detail(id){
   const d=await api('tontine/'+id),{t,members,owner}=d;
-  me=me||await api('me');
+  me=await api('me');
   const my=me.tontines.find(x=>x.id===t.id),isMember=my?.is_member,paid=my?.paid||0;
   const got=members.reduce((a,m)=>a+(m.paid||0)*t.amount,0),goal=members.length*t.periods*t.amount;
   view.innerHTML=head(esc(t.name),`${t.mode==='epargne'?'Épargne':'Tournante'}, ${F(t.amount)} par ${freq(t)}`,`${isMember&&paid<t.periods?`<button class="main" id="pay">Cotiser ${F(t.amount)}</button> `:''}<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Rejoignez la tontine '+t.name+' avec le code '+t.code)}">Inviter</a>`)
@@ -130,7 +138,7 @@ async function detail(id){
   +`<h3>Participants</h3>`+(owner?table(['Membre','Payées','Total','Action'],members.map(m=>[initials(m.name)+esc(m.name),`${m.paid}/${t.periods}`,F(m.paid*t.amount),`<button class="small" data-cash="${m.id}">Espèces reçues</button>`]),'Aucun membre.'):`<div class="card people">${members.map(m=>`<span>${initials(m.name)}${esc(m.name)}</span>`).join('')||'Aucun membre.'}</div>`)
   +(owner?`<h3>Reversements</h3><p><button class="main" id="send">Lancer les reversements dus</button> <button id="exp">Exporter CSV</button></p>${table(['Bénéficiaire','Montant','Statut',''],d.payouts.map(p=>[esc(p.name),F(p.amount),badge(p.status,ST[p.status])+' '+esc(p.error||''),p.status==='failed'?`<button class="small" data-retry="${p.id}">Réessayer</button>`:'']),'Aucun reversement.')}<div class="card"><h3>Annonce aux membres</h3><form>${field('text','Message','text','required')}<button>Envoyer</button></form></div>`:'');
   const act=(a,b,msg)=>run(async()=>{await api(`tontine/${id}/${a}`,b);toast(msg);await detail(id)});
-  if($('#pay'))$('#pay').onclick=e=>{e.target.disabled=true;run(async()=>{const r=await api(`tontine/${id}/pay`,{});if(r.checkout_url)location.href=r.checkout_url;else toast('Validez sur votre téléphone')})};
+  if($('#pay'))$('#pay').onclick=e=>{e.target.disabled=true;run(async()=>{const r=await api(`tontine/${id}/pay`,{});if(r.checkout_url)location.href=r.checkout_url;else toast('Validez sur votre téléphone')}).finally(()=>e.target.disabled=false)};
   if(!owner)return;
   document.querySelectorAll('[data-cash]').forEach(b=>b.onclick=()=>confirmTap(b,()=>act('cash',{user:b.dataset.cash},'Cotisation enregistrée')));
   document.querySelectorAll('[data-retry]').forEach(b=>b.onclick=()=>act('retry',{payout:b.dataset.retry},'Remis en file'));
