@@ -37,3 +37,5 @@
 .a1:after{content:"";position:absolute;left:0;right:0;bottom:0;height:28%;background:linear-gradient(transparent,#0b1f3a);pointer-events:none}
 .x .a4-hall{margin-top:0}.x .a6{margin-top:0}.a6:before{content:"";position:absolute;inset:0 0 auto;height:30%;z-index:1;background:linear-gradient(#0b1f3a,transparent)}.x-sec{padding-top:110px}
 .x-track{perspective:1100px}.x-track article{transform-style:preserve-3d;background:linear-gradient(160deg,#16335e,#0b1f3a 70%)}.x-track article>*{transform:translateZ(30px)}.x-track svg{width:96px;height:96px;margin-bottom:auto;fill:none;stroke:#c8a24a;stroke-width:1;stroke-linecap:round;stroke-linejoin:round}.x-track small{margin-bottom:0}
+.has3d .a3-wheel>img{display:none}
+.a1-phone figcaption{inset:auto 0 10px;text-align:center}
