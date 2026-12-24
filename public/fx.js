@@ -28,10 +28,22 @@ document.body.insertAdjacentHTML('beforeend','<button id="kbtn">Rechercher <kbd>
 const pal=$('#pal'),pi=pal.querySelector('input'),pl=pal.querySelector('div');
 const fill=()=>pl.innerHTML=[...cmds,...(me?.tontines||[]).map(t=>[t.name,'#t/'+t.id]),...(me?.history||[]).slice(0,20).map((h,i)=>[`Reçu ${h.name} ${D(h.created_at)}`,'r'+i]),['Masquer / afficher les montants','eye']].filter(c=>c[0].toLowerCase().includes(pi.value.toLowerCase())).map(([l,h])=>`<button data-h="${h}">${esc(l)}</button>`).join('');
 const exec=b=>{if(!b)return;pal.close();const h=b.dataset.h;if(!h)theme(document.documentElement.dataset.theme==='dark'?'light':'dark');else if(h==='out')logout();else if(h==='eye')$('#eye-all').click();else if(h[0]==='r')receipt(me.history[h.slice(1)]);else location.hash=h};
-const openPal=()=>{if(!token||pal.open)return;pi.value='';fill();pal.showModal()};
+const seenT=new Set();
+const members=async()=>{for(const t of me?.tontines||[]){if(seenT.has(t.id))continue;seenT.add(t.id);try{for(const m of (await api('tontine/'+t.id)).members)cmds.push([`${m.name} · ${t.name}`,'#t/'+t.id])}catch{seenT.delete(t.id)}}if(pal.open)fill()};
+const openPal=()=>{if(!token||pal.open)return;pi.value='';fill();pal.showModal();members()};
+addEventListener('hashchange',()=>{if(!token){cmds.splice(8);seenT.clear()}});
 $('#kbtn').onclick=openPal;pi.oninput=fill;pl.onclick=e=>exec(e.target.closest('button'));pi.onkeydown=e=>e.key==='Enter'&&exec(pl.firstChild);
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();openPal()}});
 // Image d’en-tête selon la page
 const tag=()=>view.dataset.p=location.hash.slice(1).split('/')[0];
 addEventListener('hashchange',tag);tag();
 
+
+// Curseur discret, souris uniquement
+if(matchMedia('(pointer:fine)').matches&&!calm){
+  document.body.insertAdjacentHTML('beforeend','<i class="x-cur" hidden></i>');const cur=document.body.lastElementChild;
+  addEventListener('pointermove',e=>{cur.hidden=document.body.className!=='land'||!!document.querySelector('dialog[open]');
+    const t=e.target.closest?.('a,button,summary,.x-fan article');
+    cur.textContent=!t?'':t.matches('[data-s],[data-m],[data-f],[data-act]')?'Choisir':t.matches('#rc,.x-fan article')?'Voir':t.matches('.x .btn')?'Explorer':'';
+    cur.classList.toggle('big',!!cur.textContent);gsap.to(cur,{x:e.clientX,y:e.clientY,duration:.25,overwrite:'auto'})},{passive:true});
+}
