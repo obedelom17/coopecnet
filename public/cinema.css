@@ -6,3 +6,8 @@ dialog.receipt{width:min(420px,92vw);background:var(--ivory);color:var(--navy);b
 #toast{background:var(--navy);color:var(--ivory);border:1px solid var(--gold);box-shadow:none}
 @media print{body>:not(dialog){display:none!important}dialog.receipt button{display:none}}
 .land #eye-all{bottom:calc(14px + env(safe-area-inset-bottom));width:38px;height:38px}
+.land header .l-links .l-link{padding-left:12px;padding-right:12px}
+.app #eye-all{top:auto;bottom:28px;left:184px;right:auto;width:44px;height:44px;border-color:#ffffff2e}.app #kbtn{width:148px}.app #kbtn kbd{display:none}
+@media(max-width:860px){
+.app #eye-all{left:auto;right:136px;bottom:auto;top:calc(14px + env(safe-area-inset-top));width:40px;height:40px}.app #kbtn{width:auto}
+.scroll{overflow:visible;padding:4px 16px}.scroll table,.scroll tbody,.scroll tr{display:block;white-space:normal}.scroll thead{display:none}.scroll tr{padding:10px 0;border-bottom:1px solid var(--line)}.scroll tr:last-child{border:0}.scroll td{display:flex;justify-content:space-between;gap:12px;align-items:center;border:0;padding:4px 0;text-align:right}.scroll td:before{content:attr(data-l);color:var(--mute);text-align:left}.scroll td:empty{display:none}}
