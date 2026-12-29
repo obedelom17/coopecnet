@@ -24,7 +24,18 @@ function scene3d(root){
   const core=mesh(new THREE.SphereGeometry(.3,48,32));astro.add(core);
   const dial=new THREE.Group(),tick=new THREE.BoxGeometry(.025,.13,.025);for(let i=0;i<60;i++){const m=mesh(tick),a=i/60*Math.PI*2;m.position.set(Math.cos(a)*1.3,Math.sin(a)*1.3,0);m.rotation.z=a-Math.PI/2;m.scale.y=i%6?1:2;dial.add(m)}
   dial.add(mesh(new THREE.TorusGeometry(1.42,.012,8,180)),mesh(new THREE.TorusGeometry(.75,.018,12,120)),mesh(new THREE.TorusGeometry(.55,.008,8,100)));astro.add(dial);
-  const items={mobius,astro};Object.values(items).forEach(o=>{o.scale.setScalar(.001);o.userData={s:0,x:0,y:0};S.add(o)});
+  // Pièce coupée en trois couches, avec traits de repère
+  const stack=new THREE.Group(),face=new THREE.MeshStandardMaterial({color:0xa8802f,metalness:1,roughness:.38});
+  const slices=[0,1,2].map(i=>{const s=new THREE.Group();s.add(mesh(new THREE.CylinderGeometry(1.5,1.5,.3,72),i===1?navy:face));[.16,-.16].forEach(y=>{const t=mesh(new THREE.TorusGeometry(1.5,.05,12,120));t.rotation.x=Math.PI/2;t.position.y=y;s.add(t)});const r=mesh(new THREE.TorusGeometry(.8,.03,8,90));r.rotation.x=Math.PI/2;r.position.y=.17;s.add(r);stack.add(s);return s});
+  // Globe : points d’Afrique, villes et arcs depuis Lomé
+  const globe=new THREE.Group(),at=(lat,lon,r=2)=>{const a=lat*Math.PI/180,o=lon*Math.PI/180;return new THREE.Vector3(r*Math.cos(a)*Math.sin(o),r*Math.sin(a),r*Math.cos(a)*Math.cos(o))};
+  globe.add(mesh(new THREE.SphereGeometry(1.98,64,48),new THREE.MeshStandardMaterial({color:0x0e2a52,metalness:.55,roughness:.55,envMapIntensity:.3})));
+  const AF=[[-6,36],[10,37],[20,32],[33,31],[37,22],[43,12],[51,12],[40,-3],[40,-15],[35,-24],[27,-34],[18,-34],[12,-18],[13,-6],[9,4],[3,6],[-8,4],[-17,14],[-16,24],[-10,31]];
+  const inside=(x,y)=>AF.reduce((c,[a,b],i)=>{const[d,e]=AF[(i+1)%AF.length];return((b>y)!==(e>y))&&x<(d-a)*(y-b)/(e-b)+a?!c:c},false),dots=[];
+  for(let la=-35;la<=38;la+=1.9)for(let lo=-18;lo<=52;lo+=1.9/Math.cos(la*Math.PI/180))if(inside(lo,la))dots.push(at(la,lo,2.01));
+  globe.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(dots),new THREE.PointsMaterial({color:0xdfc479,size:.04})));
+  const lome=at(6.1,1.2);CITIES.forEach(([,la,lo],i)=>{const e=at(la,lo,2.03),m=mesh(new THREE.SphereGeometry(i?.035:.07,16,12));m.position.copy(e);globe.add(m);if(i){const mid=lome.clone().add(e).normalize().multiplyScalar(2.15+lome.distanceTo(e)*.4);globe.add(mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(lome,mid,e),40,.01,6)))}});
+  const items={mobius,astro,stack,globe};Object.values(items).forEach(o=>{o.scale.setScalar(.001);o.userData={s:0,x:0,y:0};S.add(o)});
   let mx=0,my=0,spin=0,raf,last=performance.now(),W,H;
   const move=e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5};addEventListener('pointermove',move,{passive:true});
   const size=()=>{W=innerWidth;H=innerHeight;R.setPixelRatio(Math.min(devicePixelRatio,W<700?1.5:2));R.setSize(W,H,false);C.aspect=W/H;C.updateProjectionMatrix()};size();addEventListener('resize',size);
@@ -41,6 +52,9 @@ function scene3d(root){
     dial.rotation.set(-.95+my*.2,mx*.3,t*.08+sc*.5+spin);
     mobius.rotation.set(-.55+my*.5+Math.sin(t*.4)*.15,sc*1.3+mx*.6,t*.25+sc);
     astro.rotation.set(my*.3,mx*.4,0);rings.forEach((r,i)=>r.rotation.set(1.2+Math.sin(t*.3+i*2)*.5+spin*i,t*(.18+i*.09)*(i%2?-1:1)+sc+spin,i));
+    const cut=anchors.find(a=>a.dataset.p!==undefined),ex=cut?Math.min(1,cut.dataset.p*1.6):0;
+    stack.rotation.set(.38+my*.3,t*.35+mx,-.18);slices.forEach((s,i)=>{s.position.y=(1-i)*(.32+ex*1.05);s.rotation.y=(i-1)*ex*1.4});
+    const ge=anchors.find(a=>a.dataset.lat);if(ge){globe.rotation.x+=(ge.dataset.lat*Math.PI/180-globe.rotation.x)*k*.6;globe.rotation.y+=(-ge.dataset.lon*Math.PI/180-globe.rotation.y)*k*.6}
     R.render(S,C);raf=requestAnimationFrame(frame)};
   raf=requestAnimationFrame(frame);
   return{spin(){spin=2.4},destroy(){cancelAnimationFrame(raf);removeEventListener('resize',size);removeEventListener('pointermove',move);S.traverse(o=>o.geometry?.dispose());R.dispose();R.forceContextLoss();canvas.remove()}};
