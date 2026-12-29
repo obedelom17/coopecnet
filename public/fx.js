@@ -47,3 +47,6 @@ if(matchMedia('(pointer:fine)').matches&&!calm){
     cur.textContent=!t?'':t.matches('[data-s],[data-m],[data-f],[data-act]')?'Choisir':t.matches('#rc,.x-fan article')?'Voir':t.matches('.x .btn')?'Explorer':'';
     cur.classList.toggle('big',!!cur.textContent);gsap.to(cur,{x:e.clientX,y:e.clientY,duration:.25,overwrite:'auto'})},{passive:true});
 }
+
+// Pastille d’alertes non lues
+new MutationObserver(()=>{const a=document.querySelector('.app a[href="#alerts"]'),n=me?.notes.filter(x=>!x.read).length;if(a)a.dataset.n=n||''}).observe(view,{childList:true});
