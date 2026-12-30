@@ -5,6 +5,7 @@ import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import Lenis from 'lenis';
 import AFRICA from './africa.json';
 
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,small=innerWidth<860,N=small?1800:3800,TAU=Math.PI*2;
@@ -45,21 +46,30 @@ if(R){
   let shape='knot',off=0,dist=12,mx=0,my=0,pulse=0,shk=0,closed=false,cur=0,curD=12,lift=0,last=performance.now();
   const sphere=fill(i=>{const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;return[Math.cos(a)*r*2.6,y*2.6,Math.sin(a)*r*2.6]});
   const TABS={space:'circle',tontines:'pot',t:'circle',new:'pot',plan:'galaxy',history:'tree',alerts:'knot',profile:'rings'};
-  const pick=()=>{const kind=document.body.className,h=location.hash.slice(1).split('/')[0];
-    if(kind==='land'){let best=null,d=1e9;document.querySelectorAll('[data-shape]').forEach(e=>{const b=e.getBoundingClientRect(),q=Math.abs(b.top+b.height/2-innerHeight/2);if(q<d){d=q;best=e}});if(best){shape=best.dataset.shape;off=small?0:+best.dataset.x||0;dist=+best.dataset.d||12}}
+  const pick=()=>{const kind=document.body.classList[0],h=location.hash.slice(1).split('/')[0];
+    if(kind==='land'){let best=null,d=1e9;document.querySelectorAll('[data-shape]').forEach(e=>{const b=e.getBoundingClientRect(),q=Math.abs(b.top+b.height/2-innerHeight/2);if(q<d){d=q;best=e}});if(best){document.body.classList.toggle('light',best.dataset.theme==='light');shape=best.dataset.shape;off=small?0:+best.dataset.x||0;dist=+best.dataset.d||12}}
     else if(kind==='auth'){shape='pot';off=small?0:-3.3;dist=13}else{shape=TABS[h]||'galaxy';off=small?0:4.2;dist=15}};
   const size=()=>{R.setSize(innerWidth,innerHeight,false);comp.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()};size();addEventListener('resize',size);
   addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5},{passive:true});
   addEventListener('pointerdown',e=>{if(!e.target.closest('a,button,input,select,label,summary,dialog,.card,table'))pulse=1});
   World.pulse=(v=1)=>pulse=Math.max(pulse,v);World.burst=()=>{for(let i=0;i<N*3;i++)vel[i]+=j(34)};World.shake=()=>shk=1;World.close=v=>closed=v;
-  const M=new THREE.Object3D();document.fonts.ready.then(()=>SHAPES.text=fromText());
-  const loop=now=>{requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;if(document.hidden)return;const t=calm?0:now/1000;pick();
+  const M=new THREE.Object3D();
+  const NIGHT=new THREE.Color(0x03050b),DAY=new THREE.Color(0xf4efe2).multiplyScalar(3.2);let lenis,mix=0;document.fonts.ready.then(()=>SHAPES.text=fromText());
+  const loop=now=>{requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;if(document.hidden)return;
+    // Défilement lourd, sur l’accueil seulement
+    const land=document.body.className.startsWith('land');
+    if(land&&!lenis&&!calm)lenis=new Lenis({lerp:.045,wheelMultiplier:.55,syncTouch:true,syncTouchLerp:.05,touchMultiplier:.8});else if(!land&&lenis){lenis.destroy();lenis=null}
+    lenis?.raf(now);const t=calm?0:now/1000;pick();
     const T=closed?sphere:SHAPES[shape]||SHAPES.knot,wide=C.aspect<1?Math.max(.45,C.aspect*1.15):1,damp=Math.exp(-dt*3.6),stiff=calm?40:13;
     for(let i=0;i<N;i++){const k=i*3,s=spd[i];for(let a=0;a<3;a++){const goal=T[k+a]*(1+pulse*.22)+Math.sin(t*s+i+a*2)*.035;vel[k+a]=(vel[k+a]+(goal-pos[k+a])*stiff*s*dt)*damp;pos[k+a]+=vel[k+a]*dt}
       M.position.set(pos[k],pos[k+1],pos[k+2]);M.rotation.set(rot[k]+t*s,rot[k+1]+t*s*.7,rot[k+2]);M.updateMatrix();coins.setMatrixAt(i,M.matrix)}
     coins.instanceMatrix.needsUpdate=true;pulse*=Math.exp(-dt*3);shk*=Math.exp(-dt*4);
-    const k=1-Math.exp(-dt*2.5);cur+=(off-cur)*k;curD+=(dist/wide-curD)*k;
-    lift+=((shape==='knot'&&document.body.className==='land'?1.2:shape==='text'?.9:small?1.6:0)-lift)*k;world.position.set(cur+Math.sin(now/30)*shk*.3,small&&document.body.className==='auth'?3.4:lift,0);
+    const k=1-Math.exp(-dt*4);
+    const day=document.body.classList.contains('light');mix+=((day?1:0)-mix)*(1-Math.exp(-dt*7));if(Math.abs(mix-(day?1:0))<.02)mix=day?1:0;
+    const m=mix*mix*mix;S.background.copy(NIGHT).lerp(DAY,m);S.fog.color.copy(S.background);S.fog.density=.028*(1-mix);
+    mat.color.setRGB(1-.16*mix,1-.3*mix,1-.55*mix);mirror.visible=stars.visible=mix<.5;bloom.strength=.16*(1-mix);bloom.enabled=mix<.3;
+    cur+=(off-cur)*k;curD+=(dist/wide-curD)*k;
+    lift+=((shape==='knot'&&document.body.classList[0]==='land'?1.2:shape==='text'?.9:small?1.6:0)-lift)*k;world.position.set(cur+Math.sin(now/30)*shk*.3,small&&document.body.classList[0]==='auth'?3.4:lift,0);
     world.rotation.y=shape==='text'||shape==='africa'||shape==='rings'?Math.sin(t*.35)*.22+mx*.5:t*.16+mx*.7+scrollY*.0004;world.rotation.x=shape==='galaxy'?.5+my*.3:shape==='circle'?.32+my*.2:my*.2;
     stars.rotation.y=mx*.08+t*.004;stars.position.y=scrollY*.0006%6;C.position.set(mx*.8,-my*.6,curD);C.lookAt(0,0,0);comp.render()};
   requestAnimationFrame(loop);
