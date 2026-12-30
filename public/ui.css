@@ -26,3 +26,5 @@ dialog{margin:auto;width:min(440px,92vw);background:#0b0f1aee;color:var(--ink);b
 .app main{margin:0;padding:12px 14px 160px}.app header{inset:auto 8px calc(8px + env(safe-area-inset-bottom));width:auto;flex-direction:row;justify-content:center;padding:6px}.app header>a{display:none}.app nav{flex-direction:row;margin:0;width:100%;justify-content:space-around}.app nav span{display:none}#eye-all{bottom:86px}.app #kbtn{bottom:86px}
 .scroll thead{display:none}.scroll table,.scroll tbody,.scroll tr{display:block;white-space:normal}.scroll td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0;text-align:right}.scroll td:before{content:attr(data-l);color:var(--mute)}.scroll tr{padding:10px 0;border-bottom:1px solid var(--line)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:860px){.act.open,.act.end{min-height:100svh;padding-bottom:28px}.open h1{font-size:2.3rem}.x-get{flex-direction:column}}
+@media(max-width:860px){.kpis{grid-template-columns:1fr 1fr}.kpis strong{font-size:1.4rem}.app #kbtn kbd{display:none}}

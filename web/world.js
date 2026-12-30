@@ -11,7 +11,7 @@ const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,small=innerWidt
 let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,j=a=>(rnd()-.5)*a;
 const fill=f=>{const a=new Float32Array(N*3);for(let i=0;i<N;i++)a.set(f(i,i/N),i*3);return a};
 const fromText=()=>{const c=document.createElement('canvas');c.width=600;c.height=160;const g=c.getContext('2d');g.font='800 140px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('TONTINE',300,86,590);const d=g.getImageData(0,0,600,160).data,p=[];for(let y=0;y<160;y+=2)for(let x=0;x<600;x+=2)if(d[(y*600+x)*4+3]>128)p.push([x,y]);
-  return fill(()=>{const[x,y]=p[(rnd()*p.length)|0];return[(x-300)/62,(80-y)/62,j(.12)]})};
+  return fill(()=>{const[x,y]=p[(rnd()*p.length)|0];const s=innerWidth<860?84:62;return[(x-300)/s,(80-y)/s,j(.12)]})};
 const segs=[];(function branch(x,y,z,a,b,len,depth){const x2=x+Math.sin(a)*Math.cos(b)*len,y2=y+Math.cos(a)*len,z2=z+Math.sin(a)*Math.sin(b)*len;segs.push([x,y,z,x2,y2,z2,depth]);if(depth)for(let k=0;k<3;k++)branch(x2,y2,z2,a*.25+.55+j(.3),k*2.1+b+depth,len*.76,depth-1)})(0,-3.6,0,0,0,2.6,4);
 const SHAPES={
   knot:fill((i,t)=>{const u=t*TAU*2,r=2.2+Math.cos(3*u/2*1)*.8;return[r*Math.cos(u)+j(.45),r*Math.sin(u)+j(.45),Math.sin(3*u/2)*1.1+j(.45)]}),
@@ -54,7 +54,7 @@ if(R){
   World.pulse=(v=1)=>pulse=Math.max(pulse,v);World.burst=()=>{for(let i=0;i<N*3;i++)vel[i]+=j(34)};World.shake=()=>shk=1;World.close=v=>closed=v;
   const M=new THREE.Object3D();document.fonts.ready.then(()=>SHAPES.text=fromText());
   const loop=now=>{requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;if(document.hidden)return;const t=calm?0:now/1000;pick();
-    const T=closed?sphere:SHAPES[shape]||SHAPES.knot,wide=C.aspect<1?Math.min(1,C.aspect*1.7):1,damp=Math.exp(-dt*3.6),stiff=calm?40:13;
+    const T=closed?sphere:SHAPES[shape]||SHAPES.knot,wide=C.aspect<1?Math.max(.45,C.aspect*1.15):1,damp=Math.exp(-dt*3.6),stiff=calm?40:13;
     for(let i=0;i<N;i++){const k=i*3,s=spd[i];for(let a=0;a<3;a++){const goal=T[k+a]*(1+pulse*.22)+Math.sin(t*s+i+a*2)*.035;vel[k+a]=(vel[k+a]+(goal-pos[k+a])*stiff*s*dt)*damp;pos[k+a]+=vel[k+a]*dt}
       M.position.set(pos[k],pos[k+1],pos[k+2]);M.rotation.set(rot[k]+t*s,rot[k+1]+t*s*.7,rot[k+2]);M.updateMatrix();coins.setMatrixAt(i,M.matrix)}
     coins.instanceMatrix.needsUpdate=true;pulse*=Math.exp(-dt*3);shk*=Math.exp(-dt*4);
