@@ -39,6 +39,7 @@ function iosHelp(){
   document.body.append(d);d.showModal();d.onclose=()=>d.remove();d.querySelector('button').onclick=()=>d.close();
 }
 function auth(reg){
+  view.cal=null;
   const en=localStorage.lang==='en',T=(fr,x)=>en?x:fr;
   view.innerHTML=`<div class="au"><aside class="au-side" style="background-image:url(img/${reg?'05':'06'}.webp)"><a href="#" class="au-logo"><img src="img/logo-t.png" alt="COOPEC-NET"></a>
    <div><h1>${T('La tontine suivie au franc près pour vos groupes d’épargne','Savings circles tracked to the last franc')}</h1><ul>${[T('Cotisations par Flooz et Mixx','Pay with Flooz and Mixx'),T('Échéancier hebdomadaire ou mensuel','Weekly or monthly schedule'),T('Montants privés entre membres','Amounts hidden between members'),T('Reçus et historique exportable','Receipts and exportable history')].map(x=>`<li>${x}</li>`).join('')}</ul></div><small>COOPEC-NET, ${T('coopérative d’épargne','savings cooperative')}</small></aside>
@@ -53,9 +54,10 @@ function auth(reg){
    ${reg?'':`<a class="au-forgot" href="#forgot">${T('Mot de passe oublié ?','Forgot password?')}</a>`}
    <button class="au-go">${reg?T('Créer le compte','Create account'):T('Se connecter','Sign in')}</button></form></div></div>`;
   if(reg){const c=$('[name=country]'),n=$('[name=network]'),fill=()=>n.innerHTML=NETS[c.value].map(([v,l])=>`<option value="${v}">${l}</option>`).join('');c.onchange=fill;fill()}
+  authCalabash(view);
   $('#eye').onclick=()=>{const p=$('[name=password]');p.type=p.type==='password'?'text':'password'};
   view.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{localStorage.lang=b.dataset.l;auth(reg)});
-  submit(async d=>{token=(await api(reg?'register':'login',d)).token;localStorage.token=token;location.hash='space'});
+  submit(async d=>{const cal=view.cal;try{token=(await api(reg?'register':'login',d)).token}catch(e){cal?.shake();throw e}localStorage.token=token;if(cal){cal.lid(1);cal.drop(70);await new Promise(r=>setTimeout(r,1400))}location.hash='space'});
 }
 const money=b=>esc(b.replace(/(de )(\d+)/,(_,p,n)=>p+F(n)));
 const COUNTRY={TG:'Togo',BJ:'Bénin',CI:'Côte d’Ivoire',SN:'Sénégal',BF:'Burkina Faso',ML:'Mali',CM:'Cameroun'};
