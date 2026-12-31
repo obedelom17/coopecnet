@@ -41,3 +41,8 @@ Pages ne contient pas l’APK : le bouton Android est masqué. Pour l’afficher
 
 ## Limite connue
 Un reversement resté « En cours » sans référence SasPay (coupure réseau) se vérifie à la main sur SasPay.
+
+## v41
+- Organisateur : Profil > Devenir organisateur (secret ADMIN_CODE, long et privé).
+- Production : SASPAY_URL=https://api.saspay.me/api/v1 et clé sk_live (Pages ET Worker, wrangler.toml).
+- Reversements : IP fixe en liste blanche SasPay (scripts/payout-relay.mjs, variable SASPAY_PAYOUT_URL).

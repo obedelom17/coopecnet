@@ -1,7 +1,7 @@
 import {neon} from '@neondatabase/serverless';
 import {hmac,same,saspay} from './lib.js';
 import {neonAuth,sessionUser} from './auth.js';
-import {due,closed} from './rules.js';
+import {due,closed,notStarted} from './rules.js';
 import {collect,reconcile,cron,schedule,send,notify} from './money.js';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization,Content-Type','Access-Control-Allow-Methods':'GET,POST,OPTIONS'};
 const json=(d,status=200)=>Response.json(d,{status,headers:cors});
@@ -74,6 +74,12 @@ async function api(req,env,sql,path){
     if(!r.ok)fail('Mot de passe actuel incorrect ou nouveau trop court');
     return{ok:1,token:r.token};
   }
+  if(path==='organizer'){
+    const[{n}]=await sql`select count(*)::int n from audit where actor=${u.id} and action='organizer-fail' and at>now()-interval '1 hour'`;
+    if(n>=5)fail('Trop de tentatives, patientez',429);
+    if(!same(String(b.code||''),env.ADMIN_CODE)){await log('organizer-fail','');fail('Code organisateur incorrect')}
+    await sql`update users set role='admin' where id=${u.id}`;await log('organizer','');return{ok:1};
+  }
   if(path==='read'){await sql`update notifications set read=true where user_id=${u.id}`;return{ok:1}}
   if(path==='join'){
     const[t]=await sql`select * from tontines where code=${String(b.code||'').trim().toUpperCase()}`;
@@ -123,9 +129,12 @@ async function api(req,env,sql,path){
     if(action==='cash'){
       if(!(await sql`select 1 x from members where tontine_id=${t.id} and user_id=${+b.user}`).length)fail('Membre inconnu');
       if(closed(t))fail('Tontine clôturée');
-      const[{n}]=await sql`select count(*)::int n from contributions where tontine_id=${t.id} and user_id=${+b.user} and status='paid'`;
-      if(n>=t.periods)fail('Cotisations déjà complètes');
-      await sql`insert into contributions(tontine_id,user_id,amount,status,method,paid_at) values(${t.id},${+b.user},${t.amount},'paid','cash',now())`;
+      if(notStarted(t))fail('Tour pas encore commencé');
+      // Verrou : deux clics simultanés n’enregistrent jamais deux fois.
+      const[,rows]=await sql.transaction([
+        sql`select pg_advisory_xact_lock(${t.id}::int,${+b.user}::int)`,
+        sql`insert into contributions(tontine_id,user_id,amount,status,method,paid_at) select ${t.id}::int,${+b.user}::int,${t.amount}::int,'paid','cash',now() where (select count(*) from contributions where tontine_id=${t.id} and user_id=${+b.user} and status='paid')<${t.periods}::int and not exists(select 1 from contributions where tontine_id=${t.id} and user_id=${+b.user} and method='cash' and created_at>now()-interval '10 seconds') returning id`]);
+      if(!rows.length)fail('Cotisations complètes ou déjà enregistrée');
       await log('cash',`${t.id}:${b.user}`);return{ok:1};
     }
     if(action==='payout'){
@@ -147,24 +156,11 @@ async function api(req,env,sql,path){
   fail('Route inconnue',404);
 }
 
-// Diagnostic temporaire : aucun secret renvoyé.
-async function health(env,origin){
-  const clean=e=>String(e?.message||e).replace(/postgres(ql)?:\/\/\S+/g,'[url]').slice(0,160);
-  const out={origin,DATABASE_URL:!!env.DATABASE_URL,NEON_AUTH_URL:!!env.NEON_AUTH_URL};
-  try{await neon(env.DATABASE_URL)`select auth_id,email from users limit 0`;out.base='ok'}catch(e){out.base=clean(e)}
-  try{
-    const r=await neonAuth(env,origin,'/sign-in/email',{body:{email:'diagnostic@invalid.test',password:'diagnostic-invalid'}});
-    out.auth={status:r.status,code:r.data?.code||null,message:r.data?.message||null};
-  }catch(e){out.auth=clean(e)}
-  return out;
-}
-
 export default{
   async fetch(req,env){
     const{pathname}=new URL(req.url);
     if(!pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
     if(req.method==='OPTIONS')return new Response(null,{headers:cors});
-    if(pathname==='/api/health')return json(await health(env,new URL(req.url).origin));
     const missing=['DATABASE_URL','NEON_AUTH_URL'].filter(k=>!env[k]);
     if(missing.length)return json({error:'Configuration manquante : '+missing.join(', ')},500);
     const sql=neon(env.DATABASE_URL),path=pathname.slice(5);

@@ -5,3 +5,4 @@ const day=d=>new Date(d).toISOString().slice(0,10);
 // Tour commencé : le nombre de cotisations égale le nombre de membres.
 export const due=(t,members)=>t.mode==='rotative'&&day(t.start_date)<=today()?Math.min(t.periods,members):t.periods;
 export const closed=t=>t.mode==='epargne'&&day(t.payout_date)<today();
+export const notStarted=t=>t.mode==='rotative'&&day(t.start_date)>today();

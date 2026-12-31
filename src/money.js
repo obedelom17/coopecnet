@@ -1,16 +1,18 @@
 import {saspay} from './lib.js';
-import {addPeriods,due,closed} from './rules.js';
+import {addPeriods,due,closed,notStarted} from './rules.js';
 export const notify=(sql,user,body,key=null)=>sql`insert into notifications(user_id,body,key) values(${user},${body},${key}) on conflict(key) do nothing`;
 const customer=u=>({email:u.email||`${u.phone.replace(/\D/g,'')}@coopec-net.app`,first_name:u.name.split(' ')[0],last_name:u.name.split(' ').slice(1).join(' ')||u.name,phone:u.phone});
 
 export async function collect(env,sql,u,t){
   if(closed(t))throw new Error('Tontine clôturée');
+  if(notStarted(t))throw new Error('Cotisations ouvertes à la date de début');
   const[{m}]=await sql`select count(*)::int m from members where tontine_id=${t.id}`;
-  const[busy]=await sql`select 1 x from contributions where tontine_id=${t.id} and user_id=${u.id} and status='pending' and created_at>now()-interval '2 minutes'`;
-  if(busy)throw new Error('Paiement déjà en cours, patientez 2 minutes');
-  const[{n}]=await sql`select count(*)::int n from contributions where tontine_id=${t.id} and user_id=${u.id} and (status='paid' or (status='pending' and created_at>now()-interval '10 minutes'))`;
-  if(n>=due(t,m))throw new Error('Cotisations complètes ou en cours');
-  const[c]=await sql`insert into contributions(tontine_id,user_id,amount) values(${t.id},${u.id},${t.amount}) returning id`;
+  // Verrou par membre : jamais deux paiements lancés en même temps.
+  const[,rows]=await sql.transaction([
+    sql`select pg_advisory_xact_lock(${t.id}::int,${u.id}::int)`,
+    sql`insert into contributions(tontine_id,user_id,amount) select ${t.id}::int,${u.id}::int,${t.amount}::int where not exists(select 1 from contributions where tontine_id=${t.id} and user_id=${u.id} and status='pending' and created_at>now()-interval '2 minutes') and (select count(*) from contributions where tontine_id=${t.id} and user_id=${u.id} and (status='paid' or (status='pending' and created_at>now()-interval '10 minutes')))<${due(t,m)}::int returning id`]);
+  const c=rows[0];
+  if(!c)throw new Error('Paiement déjà en cours ou cotisations complètes');
   try{
     const p=await saspay(env,'/payments/softpay/',{amount:t.amount+'.00',currency:currency(u.country),country:u.country,network:u.network,description:`Cotisation ${t.name}`,customer:customer(u)},'contrib-'+c.id);
     await sql`update contributions set ref=${p.id} where id=${c.id}`;
@@ -32,10 +34,11 @@ async function send(env,sql,p){
   }
 }
 export async function schedule(sql,t){
-  const members=await sql`select m.user_id,row_number() over(order by m.turn)::int k,(select count(*)::int from contributions c where c.tontine_id=m.tontine_id and c.user_id=m.user_id and c.status='paid') paid from members m where m.tontine_id=${t.id}`;
+  const members=await sql`select m.user_id,row_number() over(order by m.turn)::int k,(select count(*)::int from contributions c where c.tontine_id=m.tontine_id and c.user_id=m.user_id and c.status='paid') paid,exists(select 1 from contributions c where c.tontine_id=m.tontine_id and c.user_id=m.user_id and c.status='pending' and c.created_at>now()-interval '1 day') waiting from members m where m.tontine_id=${t.id}`;
   const due=[];
   if(t.mode==='epargne'){
-    if(new Date(t.payout_date)<=new Date())for(const m of members)due.push([m.user_id,0,Math.floor(m.paid*t.amount*(1-t.fee_pct/100))]);
+    // Épargne : reversement après le jour limite, sans paiement en attente.
+    if(closed(t))for(const m of members)if(!m.waiting)due.push([m.user_id,0,Math.floor(m.paid*t.amount*(1-t.fee_pct/100))]);
   }else for(const m of members){
     const when=addPeriods(t.start_date,t.frequency,m.k);
     if(when<=new Date()&&members.every(x=>x.paid>=m.k))due.push([m.user_id,m.k,Math.floor(members.length*t.amount*(1-t.fee_pct/100))]);
@@ -60,8 +63,10 @@ export async function cron(env,sql){
   // Lot réduit à chaque passage pour rester sous la limite Cloudflare.
   for(const t of await sql`select * from tontines order by random() limit 8`){
     await schedule(sql,t);
+    const[{size}]=await sql`select count(*)::int size from members where tontine_id=${t.id}`;
+    const total=due(t,size);
     const step=t.frequency==='weekly'?'7 days':'1 month';
-    await sql`with x as (select m.user_id,count(c.id)::int paid,least(${t.periods}::int,(select count(*)::int from generate_series(${t.id}::int*0,${t.periods}::int-1) g where (select start_date from tontines where id=${t.id})+g*${step}::interval<=current_date)) expected from members m left join contributions c on c.tontine_id=m.tontine_id and c.user_id=m.user_id and c.status='paid' where m.tontine_id=${t.id} group by m.user_id)
+    await sql`with x as (select m.user_id,count(c.id)::int paid,least(${total}::int,(select count(*)::int from generate_series(${t.id}::int*0,${total}::int-1) g where (select start_date from tontines where id=${t.id})+g*${step}::interval<=current_date)) expected from members m left join contributions c on c.tontine_id=m.tontine_id and c.user_id=m.user_id and c.status='paid' where m.tontine_id=${t.id} group by m.user_id)
       insert into notifications(user_id,body,key) select user_id,${'Rappel : cotisation attendue pour '+t.name},'late-'||${t.id}::int||'-'||user_id||'-'||expected from x where paid<expected on conflict(key) do nothing`;
   }
   for(const p of await sql`select p.* from payouts p join tontines t on t.id=p.tontine_id where p.status='pending' and t.auto_payout order by random() limit 4`)await send(env,sql,p);
