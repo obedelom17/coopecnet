@@ -1,5 +1,5 @@
 import {useEffect,useState,useCallback} from 'react';
-import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,Image,useWindowDimensions,RefreshControl,SafeAreaView,StatusBar} from 'react-native';
+import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,Image,Alert,AppState,useWindowDimensions,RefreshControl,SafeAreaView,StatusBar} from 'react-native';
 import Home from './Home';
 import * as Store from 'expo-secure-store';
 
@@ -33,7 +33,7 @@ const Card=({children,dark,onPress})=><Pressable disabled={!onPress} onPress={on
 const Grid=({children})=><View style={{flexDirection:'row',flexWrap:'wrap',gap:12,width:'100%'}}>{children}</View>;
 const Btn=({label,onPress,alt,off})=><Pressable disabled={off} onPress={onPress} accessibilityRole="button" style={{backgroundColor:alt?'#e4e7ee':C.gold,opacity:off?.5:1,borderRadius:10,padding:13,alignItems:'center'}}><T s={{fontWeight:'700'}}>{label}</T></Pressable>;
 const Field=({label,v,set,...p})=><View style={{gap:4}}><T>{label}</T><TextInput value={v||''} onChangeText={set} autoCapitalize="none" {...p} style={{borderWidth:1,borderColor:'#ccd2dd',borderRadius:10,padding:12,fontSize:16,backgroundColor:'#fff'}}/></View>;
-const Pick=({value,set,options})=><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{options.map(([v,l])=><Pressable key={v} onPress={()=>set(v)} style={{padding:10,borderRadius:8,backgroundColor:v===value?C.gold:'#e4e7ee'}}><T>{l}</T></Pressable>)}</View>;
+const Pick=({value,set,options})=><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{options.map(([v,l])=><Pressable key={String(v)} onPress={()=>set(v)} style={{padding:10,borderRadius:8,backgroundColor:v===value?C.gold:'#e4e7ee'}}><T>{l}</T></Pressable>)}</View>;
 const Stat=({label,value,dark})=><Card dark={dark}><T s={{color:dark?'#fff':C.mute}}>{label}</T><T s={{fontSize:28,fontWeight:'800',color:dark?'#fff':C.ink}}>{value}</T></Card>;
 const Row=({a,b,c,children})=><Card><T s={{fontWeight:'700'}}>{a}</T><T>{b}</T>{c?<T s={{color:C.mute}}>{c}</T>:null}{children}</Card>;
 
@@ -65,26 +65,26 @@ function Detail({id,me,run,busy,reload}){
   const[d,setD]=useState(null);const[text,setText]=useState('');
   const load=useCallback(async()=>setD(await api('tontine/'+id)),[id]);
   useEffect(()=>{run(load)},[load]);
-  if(!d)return <T>Chargement…</T>;
+  if(!d)return <><T>Chargement…</T><Btn alt label="Réessayer" onPress={()=>run(load)}/></>;
   const{t,members,owner,payouts=[]}=d,my=me.tontines.find(x=>x.id===t.id);
   const early=t.mode==='rotative'&&String(t.start_date).slice(0,10)>new Date().toISOString().slice(0,10);
   const act=(a,body,msg)=>run(async()=>{const r=await api(`tontine/${id}/${a}`,body);if(r.checkout_url)await Linking.openURL(r.checkout_url);await load();await reload()},msg);
   return <><T s={{fontSize:24,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}, {t.frequency==='weekly'?'chaque semaine':'chaque mois'}. Reversement : {D(t.payout_date)}</T>
-    {my?.is_member&&!early&&my.paid<t.periods&&<Btn off={busy} label={'Cotiser '+F(t.amount)} onPress={()=>act('pay',{},'Validez sur votre téléphone')}/>}
+    {my?.is_member&&!early&&my.paid<t.periods&&<Btn off={busy} label={'Cotiser '+F(t.amount)} onPress={()=>confirmer('Payer '+F(t.amount)+' ?',()=>act('pay',{},'Validez sur votre téléphone'))}/>}
     {owner&&<><Btn alt label={'Inviter : '+t.code} onPress={()=>web?run(()=>navigator.clipboard.writeText(t.code),'Code copié'):Share.share({message:'Code tontine : '+t.code})}/>
-      <Btn off={busy} label="Lancer les reversements" onPress={()=>act('payout',{},'Reversements traités')}/></>}
-    <Grid>{members.map((m,i)=><Card key={m.id||i}><T s={{fontWeight:'700'}}>{m.name}</T>{owner&&<><T>{m.phone} : {m.paid}/{t.periods}</T>{m.paid<t.periods&&!early&&<Btn alt off={busy} label={'Espèces reçues '+F(t.amount)} onPress={()=>act('cash',{user:m.id},'Enregistré')}/>}</>}</Card>)}</Grid>
+      <Btn off={busy} label="Lancer les reversements" onPress={()=>confirmer('Envoyer les reversements dus ?',()=>act('payout',{},'Reversements traités'))}/></>}
+    <Grid>{members.map((m,i)=><Card key={m.id||i}><T s={{fontWeight:'700'}}>{m.name}</T>{owner&&<><T>{m.phone} : {m.paid}/{t.periods}</T>{m.paid<t.periods&&!early&&<Btn alt off={busy} label={'Espèces reçues '+F(t.amount)} onPress={()=>confirmer(`Espèces de ${m.name} : ${F(t.amount)} ?`,()=>act('cash',{user:m.id},'Enregistré'))}/>}</>}</Card>)}</Grid>
     {payouts.map(p=><Card key={p.id}><T>{p.name} : {F(p.amount)}, {ST[p.status]||p.status}</T>{p.status==='failed'&&<Btn alt label="Réessayer" onPress={()=>act('retry',{payout:p.id},'Relancé')}/>}</Card>)}
     {owner&&<Card><Field label="Annonce aux membres" v={text} set={setText}/><Btn alt off={busy||!text} label="Envoyer" onPress={()=>act('announce',{text},'Annonce envoyée')}/></Card>}</>;
 }
 
 function Create({run,busy,done}){
-  const[f,on]=useForm({mode:'epargne',frequency:'weekly',fee_pct:'0',start_date:new Date().toISOString().slice(0,10)});
+  const[f,on]=useForm({mode:'epargne',frequency:'weekly',fee_pct:'0',start_date:new Date().toISOString().slice(0,10),auto_payout:false});
   return <Card><T s={{fontSize:20,fontWeight:'800'}}>Créer une tontine</T><Field label="Nom" v={f.name} set={on('name')}/>
     <Pick value={f.mode} set={on('mode')} options={[['epargne','Épargne'],['rotative','Tournante']]}/><Pick value={f.frequency} set={on('frequency')} options={[['weekly','Semaine'],['monthly','Mois']]}/>
     {[['amount','Montant (F)'],['periods','Nombre d’échéances'],['fee_pct','Frais (%)']].map(([k,l])=><Field key={k} label={l} v={f[k]} set={on(k)} keyboardType="numeric"/>)}
     <Field label="Début (AAAA-MM-JJ)" v={f.start_date} set={on('start_date')}/><Field label="Reversement (AAAA-MM-JJ)" v={f.payout_date} set={on('payout_date')}/>
-    <Btn off={busy} label="Créer" onPress={()=>run(async()=>done((await api('tontines',{...f,payout_date:f.payout_date||f.start_date})).id))}/></Card>;
+    <T>Reversement automatique</T><Pick value={f.auto_payout} set={on('auto_payout')} options={[[false,'Non'],[true,'Oui']]}/><Btn off={busy} label="Créer" onPress={()=>run(async()=>{if(!f.payout_date)throw Error('Date de reversement requise');await done((await api('tontines',f)).id)})}/></Card>;
 }
 
 function Profile({me,run,busy,reload,logout,done}){
@@ -95,6 +95,7 @@ function Profile({me,run,busy,reload,logout,done}){
 }
 
 const resetKey=web?new URLSearchParams(location.search).get('token'):null;
+const confirmer=(q,ok)=>{if(web){if(window.confirm(q))ok()}else Alert.alert('Confirmation',q,[{text:'Annuler',style:'cancel'},{text:'Confirmer',onPress:ok}])};
 const TABS=[['home','Accueil'],['tontines','Tontines'],['plan','Échéancier'],['history','Historique'],['alerts','Alertes'],['profile','Profil']];
 export default function App(){
   const[ready,setReady]=useState(false),[me,setMe]=useState(null),[page,setPage]=useState('home'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[code,setCode]=useState(''),[q,setQ]=useState(''),[hide,setHide]=useState(false),[ops,setOps]=useState('');
@@ -106,10 +107,13 @@ export default function App(){
   const done=async t=>{token=t;await store.set(t);await reload()};
   const clear=async()=>{token=null;setAuth(false);setMe(null);setPage('home');await store.set(null)};
   onExpire=clear;
+  // Statut des paiements actualisé au retour dans l’application.
+  useEffect(()=>{const sub=AppState.addEventListener('change',x=>{if(x==='active'&&token)reload().catch(()=>{})});return()=>sub.remove()},[]);
   const logout=()=>{api('logout',{}).catch(()=>{});clear()};
   useEffect(()=>{run(async()=>{token=await store.get();if(token)await reload()}).then(()=>setReady(true))},[]);
   const go=p=>{setMsg('');setPage(p)};
-  let body=<T>Chargement…</T>;
+  if(!ready)return <View style={{flex:1,backgroundColor:'#03050b',...(web&&{height:'100vh'})}}/>;
+  let body=null;
   if(ready&&!me)body=<View style={{width:'100%',maxWidth:460,alignSelf:'center'}}>{resetting?<Reset run={run} done={()=>{setResetting(false);setAuth(false)}}/>:<Auth run={run} done={done} busy={busy} start={auth} back={()=>setAuth(null)}/>}</View>;
   if(me){
     const mine=me.tontines.filter(t=>t.is_member),all=mine.flatMap(dates).sort((a,b)=>a.d-b.d),sum=k=>me.history.filter(h=>h.kind===k&&h.status==='paid').reduce((a,h)=>a+h.amount,0);
@@ -118,7 +122,7 @@ export default function App(){
     else if(page==='tontines')body=<><Card><Field label="Code d’invitation" v={code} set={setCode} autoCapitalize="characters"/><Btn off={busy} label="Rejoindre" onPress={()=>run(async()=>{const r=await api('join',{code});await reload();setPage(r.id)})}/></Card>
       {me.user.role==='admin'?<Btn label="Créer une tontine" onPress={()=>go('new')}/>:<Btn alt label="Devenir organisateur" onPress={()=>go('profile')}/>}
       {me.user.role==='admin'&&<Btn alt label="Opérateurs" onPress={()=>run(async()=>setOps(JSON.stringify(await api('admin/countries'),null,1)))}/>}{ops?<Card><T>{ops}</T></Card>:null}
-      <Field label="Rechercher" v={q} set={setQ}/><Grid>{me.tontines.filter(t=>t.name.toLowerCase().includes(q.toLowerCase())).map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontSize:18,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}</T><T s={{color:C.mute}}>{t.members} membres</T></Card>)}</Grid></>;
+      <Field label="Rechercher" v={q} set={setQ}/><Grid>{me.tontines.filter(t=>t.name.toLowerCase().includes(q.toLowerCase())).map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontSize:18,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}</T><T s={{color:C.mute}}>{t.members} membre{t.members>1?'s':''}</T></Card>)}</Grid></>;
     else if(page==='new')body=<Create run={run} busy={busy} done={async id=>{await reload();setPage(id)}}/>;
     else if(page==='plan')body=<Grid>{all.map(x=><Row key={x.t.id+'-'+x.k} a={x.t.name} b={`${D(x.d)} : ${F(x.t.amount)}`} c={x.state}/>)}</Grid>;
     else if(page==='history')body=<><Btn alt label="Exporter CSV" onPress={()=>run(async()=>exportCSV(me.history))}/><Grid>{me.history.map((h,i)=><Row key={i} a={`${h.kind} : ${F(h.amount)}`} b={h.name} c={`${D(h.created_at)}, ${ST[h.status]||h.status}`}>{h.status==='paid'&&<Btn alt label="Reçu" onPress={()=>run(async()=>receipt(h))}/>}</Row>)}</Grid></>;
@@ -129,6 +133,6 @@ export default function App(){
   const nav=me&&<View style={{backgroundColor:C.ink,flexDirection:wide?'column':'row',width:wide?220:'100%',padding:8,gap:4}}>{wide&&<Image source={IMG.logo} resizeMode="contain" style={{width:200,height:80}}/>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} style={{flex:wide?undefined:1,paddingVertical:wide?14:10,paddingHorizontal:wide?14:0,borderRadius:8,backgroundColor:page===k?'#1d3052':'transparent'}}><Text numberOfLines={1} style={{color:page===k?C.gold:'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
   if(ready&&!me&&auth===null&&!resetting)return <View style={{flex:1,...(web&&{height:'100vh'})}}><Home enter={setAuth}/></View>;
   return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}>{nav}
-    <ScrollView style={{flex:1}} contentContainerStyle={{padding:16,gap:12}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
+    <ScrollView key={page} style={{flex:1}} contentContainerStyle={{padding:16,gap:12}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
       {msg?<Card><T>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
 }

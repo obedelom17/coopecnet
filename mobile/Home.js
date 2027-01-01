@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,useEffect,useRef} from 'react';
 import {View,Text,Image,ScrollView,Pressable,Platform,Linking} from 'react-native';
 import World from './World';
 const I={main:require('./assets/main.webp'),'02':require('./assets/02.webp'),'04':require('./assets/group.webp'),'05':require('./assets/05.webp'),'07':require('./assets/07.webp'),'08':require('./assets/08.webp'),'09':require('./assets/city.webp')};
@@ -19,11 +19,16 @@ const P=({s,children})=><Text style={[{color:'#fff',fontSize:16},s]}>{children}<
 const B=({label,onPress,alt})=><Pressable onPress={onPress} accessibilityRole="button" style={{backgroundColor:alt?'#ffffff22':'#c7a44a',padding:13,borderRadius:10,alignItems:'center'}}><P s={{fontWeight:'700',color:alt?'#fff':'#0b1d3a'}}>{label}</P></Pressable>;
 export default function Home({enter}){
   const[size,setSize]=useState({width:0,height:0}),[i,setI]=useState(0),[open,setOpen]=useState(-1);
+  const list=useRef(null),tops=useRef([]);
+  // Web : molette alourdie, sans jamais bloquer. Tactile : défilement natif.
+  useEffect(()=>{if(Platform.OS!=='web'||!size.height)return;const n=list.current?.getScrollableNode();if(!n)return;
+    const wheel=e=>{if(e.ctrlKey)return;e.preventDefault();n.scrollTop+=e.deltaY*(e.deltaMode===1?16:1)*.45};
+    n.addEventListener('wheel',wheel,{passive:false});return()=>n.removeEventListener('wheel',wheel)},[size.height]);
   const{width,height}=size,wide=width>800,[shape,x,dist]=S[i];
   return <View style={{flex:1,backgroundColor:'#03050b'}} onLayout={e=>setSize(e.nativeEvent.layout)}>
-    <World shape={shape} x={x} dist={dist}/>
-    {height>0&&<ScrollView pagingEnabled scrollEventThrottle={32} onScroll={e=>setI(Math.max(0,Math.min(S.length-1,Math.round(e.nativeEvent.contentOffset.y/height))))}>
-      {S.map(([,off,,kicker,title,text,pics],n)=><View key={n} style={{height,overflow:'hidden'}}><View style={{flex:1,justifyContent:'center',padding:24,alignItems:wide&&off>0?'flex-start':wide&&off<0?'flex-end':'center'}}>
+    <View pointerEvents="none" style={{position:'absolute',left:0,right:0,top:0,bottom:0}}><World shape={shape} x={x} dist={dist}/></View>
+    {height>0&&<ScrollView ref={list} decelerationRate={0.95} scrollEventThrottle={32} onScroll={e=>{const mid=e.nativeEvent.contentOffset.y+height/2;setI(Math.max(0,tops.current.filter(y=>y<=mid).length-1))}}>
+      {S.map(([,off,,kicker,title,text,pics],n)=><View key={n} onLayout={e=>{tops.current[n]=e.nativeEvent.layout.y}} style={{minHeight:height}}><View style={{flex:1,justifyContent:'center',padding:24,alignItems:wide&&off>0?'flex-start':wide&&off<0?'flex-end':'center'}}>
         <View style={{width:'100%',maxWidth:n===7?900:480,gap:12,backgroundColor:'#03050bb0',borderRadius:16,padding:16}}>
           {n===0?<><P s={{fontSize:wide?52:34,fontWeight:'800'}}>L’argent circule.{'\n'}<P s={{fontSize:wide?52:34,color:'#c7a44a'}}>La confiance reste.</P></P><P>La tontine COOPEC-NET, par mobile money.</P><B label="Se connecter" onPress={()=>enter(false)}/><B alt label="Créer mon compte" onPress={()=>enter(true)}/><Image source={I.main} resizeMode="contain" style={{width:'100%',height:height*.3}}/><P s={{fontSize:12,opacity:.7}}>Aperçu illustratif. Défilez.</P></>
           :<>{kicker?<P s={{color:'#c7a44a'}}>{kicker}</P>:null}<P s={{fontSize:28,fontWeight:'800'}}>{title}</P>{text?<P>{text}</P>:null}</>}
