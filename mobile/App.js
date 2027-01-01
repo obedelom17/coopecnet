@@ -1,5 +1,6 @@
 import {useEffect,useState,useCallback} from 'react';
-import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,useWindowDimensions,RefreshControl,SafeAreaView,StatusBar} from 'react-native';
+import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,Image,useWindowDimensions,RefreshControl,SafeAreaView,StatusBar} from 'react-native';
+import Home from './Home';
 import * as Store from 'expo-secure-store';
 
 const API='https://coopecnet.pages.dev/api/',web=Platform.OS==='web';
@@ -7,7 +8,8 @@ const store={get:async()=>web?localStorage.getItem('token'):Store.getItemAsync('
   set:async v=>web?(v?localStorage.setItem('token',v):localStorage.removeItem('token')):(v?Store.setItemAsync('token',v):Store.deleteItemAsync('token'))};
 const NETS={TG:[['moov_tg','Flooz'],['togocel_tg','Mixx by Yas']],BJ:[['mtn_bj','MTN'],['moov_bj','Moov']],CI:[['orange_ci','Orange'],['mtn_ci','MTN'],['wave_ci','Wave']],SN:[['orange_sn','Orange'],['wave_sn','Wave']],BF:[['orange_bf','Orange'],['moov_bf','Moov']],ML:[['orange_ml','Orange']],CM:[['mtn_cm','MTN'],['orange_cm','Orange']]};
 const COUNTRY={TG:'Togo',BJ:'Bénin',CI:'Côte d’Ivoire',SN:'Sénégal',BF:'Burkina',ML:'Mali',CM:'Cameroun'};
-const F=n=>Number(n).toLocaleString('fr-FR')+' F',D=d=>new Date(d).toLocaleDateString('fr-FR');
+let hidden=false;
+const F=n=>(hidden?'•••':Number(n).toLocaleString('fr-FR'))+' F',D=d=>new Date(d).toLocaleDateString('fr-FR');
 const ST={paid:'Payé',pending:'En attente',processing:'En cours',failed:'Échec'};
 const C={ink:'#0b1d3a',gold:'#c7a44a',bg:'#eef0f4',mute:'#5b6578'};
 let token=null,onExpire=()=>{};
@@ -16,28 +18,47 @@ async function api(path,body){
   const d=await r.json().catch(()=>({error:'Réseau indisponible'}));
   if(!r.ok){if(r.status===401&&token)onExpire();throw Error(d.error)}return d;
 }
+const exportCSV=h=>{const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const csv=[['Date','Opération','Tontine','Montant','Statut'],...h.map(x=>[D(x.created_at),x.kind,x.name,x.amount,ST[x.status]||x.status])].map(l=>l.map(q).join(';')).join('\n');
+  if(!web)return Share.share({message:csv});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='historique.csv';a.click()};
+function Chart({history}){
+  const m=Array.from({length:6},(_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-5+i);return{d,v:history.filter(h=>h.kind==='Cotisation'&&h.status==='paid'&&new Date(h.created_at).toISOString().slice(0,7)===d.toISOString().slice(0,7)).reduce((a,h)=>a+h.amount,0)}});
+  const max=Math.max(1,...m.map(x=>x.v));
+  return <Card><T s={{fontWeight:'800'}}>Cotisations sur 6 mois</T><View style={{flexDirection:'row',alignItems:'flex-end',gap:8,height:140}}>{m.map((x,i)=><View key={i} style={{flex:1,alignItems:'center',gap:4}}><View style={{width:'70%',height:4+100*x.v/max,backgroundColor:C.gold,borderRadius:4}}/><T s={{fontSize:11}}>{x.d.toLocaleDateString('fr-FR',{month:'short'})}</T></View>)}</View></Card>;
+}
 const dates=t=>Array.from({length:t.periods},(_,i)=>{const d=new Date(t.start_date);t.frequency==='weekly'?d.setDate(d.getDate()+7*i):d.setMonth(d.getMonth()+i);return{t,k:i+1,d,state:i<t.paid?'Payée':d<new Date()?'En retard':'À venir'}});
 
 const T=({s,children})=><Text style={[{color:C.ink,fontSize:15},s]}>{children}</Text>;
-const Card=({children,dark,onPress})=><Pressable disabled={!onPress} onPress={onPress} style={{backgroundColor:dark?C.ink:'#fff',borderRadius:14,padding:16,gap:8,flexGrow:1,flexBasis:260}}>{children}</Pressable>;
+const Card=({children,dark,onPress})=><Pressable disabled={!onPress} onPress={onPress} style={{backgroundColor:dark?C.ink:'#fff',borderRadius:14,padding:16,gap:8,flexGrow:1,minWidth:260}}>{children}</Pressable>;
 const Grid=({children})=><View style={{flexDirection:'row',flexWrap:'wrap',gap:12,width:'100%'}}>{children}</View>;
 const Btn=({label,onPress,alt,off})=><Pressable disabled={off} onPress={onPress} accessibilityRole="button" style={{backgroundColor:alt?'#e4e7ee':C.gold,opacity:off?.5:1,borderRadius:10,padding:13,alignItems:'center'}}><T s={{fontWeight:'700'}}>{label}</T></Pressable>;
 const Field=({label,v,set,...p})=><View style={{gap:4}}><T>{label}</T><TextInput value={v||''} onChangeText={set} autoCapitalize="none" {...p} style={{borderWidth:1,borderColor:'#ccd2dd',borderRadius:10,padding:12,fontSize:16,backgroundColor:'#fff'}}/></View>;
 const Pick=({value,set,options})=><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{options.map(([v,l])=><Pressable key={v} onPress={()=>set(v)} style={{padding:10,borderRadius:8,backgroundColor:v===value?C.gold:'#e4e7ee'}}><T>{l}</T></Pressable>)}</View>;
 const Stat=({label,value,dark})=><Card dark={dark}><T s={{color:dark?'#fff':C.mute}}>{label}</T><T s={{fontSize:28,fontWeight:'800',color:dark?'#fff':C.ink}}>{value}</T></Card>;
-const Row=({a,b,c})=><Card><T s={{fontWeight:'700'}}>{a}</T><T>{b}</T>{c?<T s={{color:C.mute}}>{c}</T>:null}</Card>;
+const Row=({a,b,c,children})=><Card><T s={{fontWeight:'700'}}>{a}</T><T>{b}</T>{c?<T s={{color:C.mute}}>{c}</T>:null}{children}</Card>;
+
+const IMG={logo:require('./assets/logo.webp'),group:require('./assets/group.webp'),city:require('./assets/city.webp')};
+const Photo=({name,h=160})=><View style={{width:'100%',height:h,borderRadius:14,overflow:'hidden'}}><Image source={IMG[name]} resizeMode="cover" style={{width:'100%',height:'100%'}}/></View>;
+const EN={'Nom complet':'Full name','Téléphone (+228…)':'Phone (+228…)','E-mail':'Email','Mot de passe':'Password','Créer mon compte':'Create my account','Se connecter':'Sign in','J’ai un compte':'I have an account','Créer un compte':'Create account','Mot de passe oublié':'Forgot password','L’argent circule.':'Money moves.'};
+const receipt=h=>{const txt=`COOPEC-NET : reçu\n${h.kind}\nTontine : ${h.name}\nMontant : ${Number(h.amount).toLocaleString('fr-FR')} F\nDate : ${D(h.created_at)}\nStatut : ${ST[h.status]}`;
+  if(!web)return Share.share({message:txt});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='recu.txt';a.click()};
 
 function useForm(init){const[f,setF]=useState(init);return[f,k=>v=>setF(x=>({...x,[k]:v}))]}
 const Country=({f,on})=><><Pick value={f.country} set={v=>{on('country')(v);on('network')(NETS[v][0][0])}} options={Object.keys(NETS).map(c=>[c,COUNTRY[c]])}/><Pick value={f.network} set={on('network')} options={NETS[f.country]}/></>;
 
-function Auth({run,done,busy}){
-  const[reg,setReg]=useState(false);const[f,on]=useForm({country:'TG',network:NETS.TG[0][0]});
-  return <Card><T s={{fontSize:24,fontWeight:'800'}}>COOPEC-NET</T>
-    {reg&&<><Field label="Nom complet" v={f.name} set={on('name')} autoCapitalize="words"/><Country f={f} on={on}/><Field label="Téléphone (+228…)" v={f.phone} set={on('phone')} keyboardType="phone-pad"/></>}
-    <Field label="E-mail" v={f.email} set={on('email')} keyboardType="email-address"/><Field label="Mot de passe" v={f.password} set={on('password')} secureTextEntry/>
-    <Btn off={busy} label={reg?'Créer mon compte':'Se connecter'} onPress={()=>run(async()=>done((await api(reg?'register':'login',f)).token))}/>
-    <Btn alt label={reg?'J’ai un compte':'Créer un compte'} onPress={()=>setReg(!reg)}/>
-    {!reg&&<Btn alt label="Mot de passe oublié" onPress={()=>run(()=>api('forgot',{email:f.email}),'Si le compte existe, un e-mail arrive')}/>}</Card>;
+function Reset({run,done}){
+  const[f,on]=useForm({});
+  return <Card><T s={{fontSize:22,fontWeight:'800'}}>Nouveau mot de passe</T><Field label="Mot de passe" v={f.password} set={on('password')} secureTextEntry/><Btn label="Enregistrer" onPress={()=>run(async()=>{await api('reset',{password:f.password,token:resetKey});history.replaceState(null,'','/');done()},'Mot de passe changé')}/></Card>;
+}
+function Auth({run,done,busy,start,back}){
+  const[reg,setReg]=useState(start);const[f,on]=useForm({country:'TG',network:NETS.TG[0][0]});
+  const[en,setEn]=useState(false),L=x=>en?EN[x]:x;
+  return <><Btn alt label="Retour à l’accueil" onPress={back}/><Photo name="group" h={220}/><Card><Btn alt label={en?'Français':'English'} onPress={()=>setEn(!en)}/><T s={{fontSize:18}}>{L('L’argent circule.')}</T><T s={{fontSize:24,fontWeight:'800'}}>COOPEC-NET</T>
+    {reg&&<><Field label={L('Nom complet')} v={f.name} set={on('name')} autoCapitalize="words"/><Country f={f} on={on}/><Field label={L('Téléphone (+228…)')} v={f.phone} set={on('phone')} keyboardType="phone-pad"/></>}
+    <Field label={L('E-mail')} v={f.email} set={on('email')} keyboardType="email-address"/><Field label={L('Mot de passe')} v={f.password} set={on('password')} secureTextEntry/>
+    <Btn off={busy} label={L(reg?'Créer mon compte':'Se connecter')} onPress={()=>run(async()=>done((await api(reg?'register':'login',f)).token))}/>
+    <Btn alt label={L(reg?'J’ai un compte':'Créer un compte')} onPress={()=>setReg(!reg)}/>
+    {!reg&&<Btn alt label={L('Mot de passe oublié')} onPress={()=>run(()=>api('forgot',{email:f.email}),'Si le compte existe, un e-mail arrive')}/>}</Card></>;
 }
 
 function Detail({id,me,run,busy,reload}){
@@ -73,35 +94,40 @@ function Profile({me,run,busy,reload,logout,done}){
     <Card><Field label="Mot de passe actuel" v={f.old} set={on('old')} secureTextEntry/><Field label="Nouveau" v={f.next} set={on('next')} secureTextEntry/><Btn alt off={busy} label="Changer" onPress={()=>run(async()=>{const r=await api('password',{old:f.old,next:f.next});if(r.token)await done(r.token)},'Mot de passe changé')}/><Btn alt label="Se déconnecter" onPress={logout}/></Card></Grid>;
 }
 
+const resetKey=web?new URLSearchParams(location.search).get('token'):null;
 const TABS=[['home','Accueil'],['tontines','Tontines'],['plan','Échéancier'],['history','Historique'],['alerts','Alertes'],['profile','Profil']];
 export default function App(){
-  const[ready,setReady]=useState(false),[me,setMe]=useState(null),[page,setPage]=useState('home'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[code,setCode]=useState('');
+  const[ready,setReady]=useState(false),[me,setMe]=useState(null),[page,setPage]=useState('home'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[code,setCode]=useState(''),[q,setQ]=useState(''),[hide,setHide]=useState(false),[ops,setOps]=useState('');
+  hidden=hide;
+  const[auth,setAuth]=useState(null),[resetting,setResetting]=useState(!!resetKey);
   const wide=useWindowDimensions().width>800;
   const reload=async()=>setMe(await api('me'));
   const run=async(fn,ok)=>{setBusy(true);setMsg('');try{await fn();if(ok)setMsg(ok)}catch(e){setMsg(e.message)}setBusy(false)};
   const done=async t=>{token=t;await store.set(t);await reload()};
-  const clear=async()=>{token=null;setMe(null);setPage('home');await store.set(null)};
+  const clear=async()=>{token=null;setAuth(false);setMe(null);setPage('home');await store.set(null)};
   onExpire=clear;
   const logout=()=>{api('logout',{}).catch(()=>{});clear()};
   useEffect(()=>{run(async()=>{token=await store.get();if(token)await reload()}).then(()=>setReady(true))},[]);
   const go=p=>{setMsg('');setPage(p)};
   let body=<T>Chargement…</T>;
-  if(ready&&!me)body=<View style={{width:'100%',maxWidth:460,alignSelf:'center'}}><Auth run={run} done={done} busy={busy}/></View>;
+  if(ready&&!me)body=<View style={{width:'100%',maxWidth:460,alignSelf:'center'}}>{resetting?<Reset run={run} done={()=>{setResetting(false);setAuth(false)}}/>:<Auth run={run} done={done} busy={busy} start={auth} back={()=>setAuth(null)}/>}</View>;
   if(me){
     const mine=me.tontines.filter(t=>t.is_member),all=mine.flatMap(dates).sort((a,b)=>a.d-b.d),sum=k=>me.history.filter(h=>h.kind===k&&h.status==='paid').reduce((a,h)=>a+h.amount,0);
     const props={me,run,busy,reload};
-    if(page==='home')body=<><T s={{fontSize:26,fontWeight:'800'}}>Bonjour {me.user.name.split(' ')[0]}</T><Grid><Stat dark label="Total cotisé" value={F(sum('Cotisation'))}/><Stat label="Total reçu" value={F(sum('Reversement'))}/><Stat label="Reste à cotiser" value={F(mine.reduce((a,t)=>a+(t.periods-t.paid)*t.amount,0))}/><Stat label="En retard" value={all.filter(x=>x.state==='En retard').length}/></Grid></>;
+    if(page==='home')body=<><Photo name="city"/><T s={{fontSize:26,fontWeight:'800'}}>Bonjour {me.user.name.split(' ')[0]}</T><Grid><Stat dark label="Total cotisé" value={F(sum('Cotisation'))}/><Stat label="Total reçu" value={F(sum('Reversement'))}/><Stat label="Reste à cotiser" value={F(mine.reduce((a,t)=>a+(t.periods-t.paid)*t.amount,0))}/><Stat label="En retard" value={all.filter(x=>x.state==='En retard').length}/></Grid><Chart history={me.history}/><Card><T s={{fontWeight:'800'}}>Prochaines échéances</T>{all.filter(x=>x.state!=='Payée').slice(0,3).map(x=><T key={x.t.id+'-'+x.k}>{x.t.name}, {D(x.d)} : {F(x.t.amount)}</T>)}<T>Progression : {Math.round(100*mine.reduce((a,t)=>a+t.paid,0)/Math.max(1,mine.reduce((a,t)=>a+t.periods,0)))} %</T></Card><Card><T s={{fontWeight:'800'}}>Dernières opérations</T>{me.history.slice(0,5).map((h,i)=><T key={i}>{h.kind}, {h.name} : {F(h.amount)}</T>)}</Card><Btn alt label={hide?'Afficher les montants':'Masquer les montants'} onPress={()=>setHide(!hide)}/></>;
     else if(page==='tontines')body=<><Card><Field label="Code d’invitation" v={code} set={setCode} autoCapitalize="characters"/><Btn off={busy} label="Rejoindre" onPress={()=>run(async()=>{const r=await api('join',{code});await reload();setPage(r.id)})}/></Card>
       {me.user.role==='admin'?<Btn label="Créer une tontine" onPress={()=>go('new')}/>:<Btn alt label="Devenir organisateur" onPress={()=>go('profile')}/>}
-      <Grid>{me.tontines.map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontSize:18,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}</T><T s={{color:C.mute}}>{t.members} membres</T></Card>)}</Grid></>;
+      {me.user.role==='admin'&&<Btn alt label="Opérateurs" onPress={()=>run(async()=>setOps(JSON.stringify(await api('admin/countries'),null,1)))}/>}{ops?<Card><T>{ops}</T></Card>:null}
+      <Field label="Rechercher" v={q} set={setQ}/><Grid>{me.tontines.filter(t=>t.name.toLowerCase().includes(q.toLowerCase())).map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontSize:18,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}</T><T s={{color:C.mute}}>{t.members} membres</T></Card>)}</Grid></>;
     else if(page==='new')body=<Create run={run} busy={busy} done={async id=>{await reload();setPage(id)}}/>;
     else if(page==='plan')body=<Grid>{all.map(x=><Row key={x.t.id+'-'+x.k} a={x.t.name} b={`${D(x.d)} : ${F(x.t.amount)}`} c={x.state}/>)}</Grid>;
-    else if(page==='history')body=<Grid>{me.history.map((h,i)=><Row key={i} a={`${h.kind} : ${F(h.amount)}`} b={h.name} c={`${D(h.created_at)}, ${ST[h.status]||h.status}`}/>)}</Grid>;
+    else if(page==='history')body=<><Btn alt label="Exporter CSV" onPress={()=>run(async()=>exportCSV(me.history))}/><Grid>{me.history.map((h,i)=><Row key={i} a={`${h.kind} : ${F(h.amount)}`} b={h.name} c={`${D(h.created_at)}, ${ST[h.status]||h.status}`}>{h.status==='paid'&&<Btn alt label="Reçu" onPress={()=>run(async()=>receipt(h))}/>}</Row>)}</Grid></>;
     else if(page==='alerts')body=<><Btn alt label="Tout marquer lu" onPress={()=>run(async()=>{await api('read',{});await reload()})}/><Grid>{me.notes.map((n,i)=><Row key={i} a={n.body} b={D(n.created_at)} c={n.read?'':'Nouveau'}/>)}</Grid></>;
     else if(page==='profile')body=<Profile {...props} logout={logout} done={done}/>;
     else body=<Detail key={page} id={page} {...props}/>;
   }
-  const nav=me&&<View style={{backgroundColor:C.ink,flexDirection:wide?'column':'row',width:wide?220:'100%',padding:8,gap:4}}>{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} style={{flex:wide?undefined:1,padding:wide?14:8,borderRadius:8,backgroundColor:page===k?'#1d3052':'transparent'}}><Text numberOfLines={1} style={{color:page===k?C.gold:'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
+  const nav=me&&<View style={{backgroundColor:C.ink,flexDirection:wide?'column':'row',width:wide?220:'100%',padding:8,gap:4}}>{wide&&<Image source={IMG.logo} resizeMode="contain" style={{width:200,height:80}}/>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} style={{flex:wide?undefined:1,paddingVertical:wide?14:10,paddingHorizontal:wide?14:0,borderRadius:8,backgroundColor:page===k?'#1d3052':'transparent'}}><Text numberOfLines={1} style={{color:page===k?C.gold:'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
+  if(ready&&!me&&auth===null&&!resetting)return <View style={{flex:1,...(web&&{height:'100vh'})}}><Home enter={setAuth}/></View>;
   return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}>{nav}
     <ScrollView style={{flex:1}} contentContainerStyle={{padding:16,gap:12}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
       {msg?<Card><T>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
