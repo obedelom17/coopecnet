@@ -3,6 +3,7 @@ import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,Image,Al
 import Home from './Home';
 import Dashboard,{card} from './Dashboard';
 import Icon from './Icon';
+import {Rise,Press,Aurora,theme,useTween} from './motion';
 import type {StyleProp,TextStyle,TextInputProps} from 'react-native';
 import type {Me,DetailData,Tontine,Op} from './types';
 import * as Store from 'expo-secure-store';
@@ -17,7 +18,7 @@ const F=(n:number|string)=>(hidden?'•••':Number(n).toLocaleString('fr-FR')
 const ST={paid:'Payé',pending:'En attente',processing:'En cours',failed:'Échec'};
 // Deux applications, un seul code : EXPO_PUBLIC_APP=admin pour l’organisateur.
 const ADMIN=process.env.EXPO_PUBLIC_APP==='admin';
-const C={ink:'#0b1d3a',gold:'#c7a44a',bg:'#eef0f4',mute:'#5b6578'};
+const C=theme;
 let token:string|null=null,onExpire=()=>{};
 async function api(path:string,body?:unknown):Promise<any>{
   const r=await fetch(API+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},body:body?JSON.stringify(body):undefined});
@@ -35,13 +36,13 @@ function Chart({history}){
 const dates=(t:Tontine)=>Array.from({length:t.periods},(_,i)=>{const d=new Date(t.start_date);t.frequency==='weekly'?d.setDate(d.getDate()+7*i):d.setMonth(d.getMonth()+i);return{t,k:i+1,d,state:i<t.paid?'Payée':d<new Date()?'En retard':'À venir'}});
 
 type Node={children?:React.ReactNode};
-const T=({s,children}:Node&{s?:StyleProp<TextStyle>})=><Text style={[{color:C.ink,fontSize:15},s]}>{children}</Text>;
-const Card=({children,dark,onPress}:Node&{dark?:boolean;onPress?:()=>void})=><Pressable disabled={!onPress} onPress={onPress} style={[card,{flexGrow:1,minWidth:260},dark&&{backgroundColor:C.ink}]}>{children}</Pressable>;
+const T=({s,children}:Node&{s?:StyleProp<TextStyle>})=><Text style={[{color:C.text,fontSize:15},s]}>{children}</Text>;
+const Card=({children,dark,onPress}:Node&{dark?:boolean;onPress?:()=>void})=><Rise style={{flexGrow:1,minWidth:260}}><Press disabled={!onPress} onPress={onPress} style={[card,dark&&{backgroundColor:C.raise,borderColor:'#d8b25c55'}]}>{children}</Press></Rise>;
 const Grid=({children}:Node)=><View style={{flexDirection:'row',flexWrap:'wrap',gap:12,width:'100%'}}>{children}</View>;
-const Btn=({label,onPress,alt,off}:{label:string;onPress:()=>void;alt?:boolean;off?:boolean})=><Pressable disabled={off} onPress={onPress} accessibilityRole="button" style={{backgroundColor:alt?'#e4e7ee':C.gold,opacity:off?.5:1,borderRadius:10,padding:13,alignItems:'center'}}><T s={{fontWeight:'700'}}>{label}</T></Pressable>;
-const Field=({label,v,set,...p}:{label:string;v?:string;set:(x:string)=>void}&TextInputProps)=><View style={{gap:4}}><T>{label}</T><TextInput value={v||''} onChangeText={set} autoCapitalize="none" {...p} style={{borderWidth:1,borderColor:'#ccd2dd',borderRadius:10,padding:12,fontSize:16,backgroundColor:'#fff'}}/></View>;
-const Pick=({value,set,options}:{value:any;set:(x:any)=>void;options:[any,string][]})=><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{options.map(([v,l])=><Pressable key={String(v)} onPress={()=>set(v)} style={{padding:10,borderRadius:8,backgroundColor:v===value?C.gold:'#e4e7ee'}}><T>{l}</T></Pressable>)}</View>;
-const Stat=({label,value,dark}:{label:string;value:string|number;dark?:boolean})=><Card dark={dark}><T s={{color:dark?'#fff':C.mute}}>{label}</T><T s={{fontSize:28,fontWeight:'800',color:dark?'#fff':C.ink}}>{value}</T></Card>;
+const Btn=({label,onPress,alt,off}:{label:string;onPress:()=>void;alt?:boolean;off?:boolean})=><Press disabled={off} onPress={onPress} accessibilityRole="button" style={{backgroundColor:alt?C.raise:C.gold,borderWidth:1,borderColor:alt?C.line:C.gold,opacity:off?.5:1,borderRadius:14,padding:14,alignItems:'center'}}><T s={{fontWeight:'700',color:alt?C.text:C.ink}}>{label}</T></Press>;
+const Field=({label,v,set,...p}:{label:string;v?:string;set:(x:string)=>void}&TextInputProps)=><View style={{gap:4}}><T>{label}</T><TextInput value={v||''} onChangeText={set} autoCapitalize="none" {...p} style={{borderWidth:1,borderColor:C.line,borderRadius:14,padding:14,fontSize:16,backgroundColor:C.bg,color:C.text}}/></View>;
+const Pick=({value,set,options}:{value:any;set:(x:any)=>void;options:[any,string][]})=><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{options.map(([v,l])=><Pressable key={String(v)} onPress={()=>set(v)} style={{padding:10,borderRadius:8,backgroundColor:v===value?C.gold:C.raise}}><T s={{color:v===value?C.ink:C.text}}>{l}</T></Pressable>)}</View>;
+const Stat=({label,value,dark}:{label:string;value:string|number;dark?:boolean})=><Card dark={dark}><T s={{color:C.mute}}>{label}</T><T s={{fontSize:28,fontWeight:'800',color:dark?C.gold:C.text}}>{value}</T></Card>;
 const Row=({a,b,c,children}:Node&{a:string;b:string;c?:string})=><Card><T s={{fontWeight:'700'}}>{a}</T><T>{b}</T>{c?<T s={{color:C.mute}}>{c}</T>:null}{children}</Card>;
 
 const IMG={logo:require('./assets/logo.webp'),group:require('./assets/group.webp'),city:require('./assets/city.webp')};
@@ -77,13 +78,24 @@ function Detail({id,me,run,busy,reload}){
   const{t,members,owner,payouts=[]}=d,my=me.tontines.find(x=>x.id===t.id);
   const early=t.mode==='rotative'&&String(t.start_date).slice(0,10)>new Date().toISOString().slice(0,10);
   const act=(a,body,msg)=>run(async()=>{const r=await api(`tontine/${id}/${a}`,body);if(r.checkout_url)await Linking.openURL(r.checkout_url);await load();await reload()},msg);
-  return <><T s={{fontSize:24,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}, {t.frequency==='weekly'?'chaque semaine':'chaque mois'}. Reversement : {D(t.payout_date)}</T>
+  return <><Hero t={t} members={members} owner={ADMIN&&owner} paid={my?.paid??0}/>
     {!ADMIN&&my?.is_member&&!early&&my.paid<t.periods&&<Btn off={busy} label={'Cotiser '+F(t.amount)} onPress={()=>confirmer('Payer '+F(t.amount)+' ?',()=>act('pay',{},'Validez sur votre téléphone'))}/>}
     {ADMIN&&owner&&<><Btn alt label={'Inviter : '+t.code} onPress={()=>web?run(()=>navigator.clipboard.writeText(t.code),'Code copié'):Share.share({message:'Code tontine : '+t.code})}/>
       <Btn off={busy} label="Lancer les reversements" onPress={()=>confirmer('Envoyer les reversements dus ?',()=>act('payout',{},'Reversements traités'))}/></>}
-    <Grid>{members.map((m,i)=><Card key={m.id||i}><T s={{fontWeight:'700'}}>{m.name}</T>{ADMIN&&owner&&<><T>{m.phone} : {m.paid}/{t.periods}</T>{(m.paid??0)<t.periods&&!early&&<Btn alt off={busy} label={'Espèces reçues '+F(t.amount)} onPress={()=>confirmer(`Espèces de ${m.name} : ${F(t.amount)} ?`,()=>act('cash',{user:m.id},'Enregistré'))}/>}</>}</Card>)}</Grid>
+    <Grid>{members.map((m,i)=><Card key={m.id||i}><T s={{fontWeight:'700'}}>{m.name}</T>{ADMIN&&owner&&<><T>{m.phone} : {m.paid}/{t.periods}</T>{!m.paid&&<Btn alt label="Retirer" onPress={()=>confirmer(`Retirer ${m.name} ?`,()=>act('remove',{user:m.id},'Membre retiré'))}/>}{(m.paid??0)<t.periods&&!early&&<Btn alt off={busy} label={'Espèces reçues '+F(t.amount)} onPress={()=>confirmer(`Espèces de ${m.name} : ${F(t.amount)} ?`,()=>act('cash',{user:m.id},'Enregistré'))}/>}</>}</Card>)}</Grid>
     {payouts.map(p=><Card key={p.id}><T>{p.name} : {F(p.amount)}, {ST[p.status]||p.status}</T>{p.status==='failed'&&<Btn alt label="Réessayer" onPress={()=>act('retry',{payout:p.id},'Relancé')}/>}</Card>)}
     {ADMIN&&owner&&<Card><Field label="Annonce aux membres" v={text} set={setText}/><Btn alt off={busy||!text} label="Envoyer" onPress={()=>act('announce',{text},'Annonce envoyée')}/></Card>}</>;
+}
+
+function Hero({t,members,owner,paid}:{t:Tontine;members:DetailData['members'];owner:boolean;paid:number}){
+  const done=owner?members.reduce((a,m)=>a+(m.paid??0),0):paid,total=t.periods*(owner?Math.max(1,members.length):1);
+  const pct=useTween(100*Math.min(1,done/Math.max(1,total)),1400),days=Math.max(0,Math.ceil((+new Date(t.payout_date)-Date.now())/864e5));
+  return <Card dark><T s={{color:C.gold,fontWeight:'700'}}>{t.mode==='rotative'?'Tournante':'Épargne'}, {t.frequency==='weekly'?'chaque semaine':'chaque mois'}</T><T s={{fontSize:30,fontWeight:'800'}}>{t.name}</T>
+    <T s={{fontSize:20}}>{F(t.amount)} par échéance</T>
+    <View style={{height:12,borderRadius:6,backgroundColor:C.bg}}><View style={{height:12,borderRadius:6,backgroundColor:C.gold,width:`${pct}%`}}/></View>
+    <T s={{color:C.mute}}>{Math.round(pct)} % {owner?'collecté':'réglé'}. Reversement le {D(t.payout_date)}, dans {days} j.</T>
+    {owner&&<T s={{color:C.mute}}>{members.length} membres. Collecté : {F(done*t.amount)}.</T>}
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{members.map((m,i)=><View key={i} style={{paddingHorizontal:12,paddingVertical:7,borderRadius:20,backgroundColor:C.bg}}><T s={{fontSize:13}}>{t.mode==='rotative'?`Tour ${i+1} : `:''}{m.name}</T></View>)}</View></Card>;
 }
 
 function Create({run,busy,done}){
@@ -109,7 +121,7 @@ const TABS=ADMIN?ALL.filter(([k])=>k!=='plan'&&k!=='history'):ALL;
 export default function App(){
   const[ready,setReady]=useState(false),[me,setMe]=useState<Me|null>(null),[page,setPage]=useState<string|number>('home'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[code,setCode]=useState(''),[q,setQ]=useState(''),[hide,setHide]=useState(false),[ops,setOps]=useState('');
   hidden=hide;
-  const[auth,setAuth]=useState<boolean|null>(null),[resetting,setResetting]=useState(!!resetKey);
+  const[auth,setAuth]=useState<boolean|null>(null),[site,setSite]=useState(false),[resetting,setResetting]=useState(!!resetKey);
   const wide=useWindowDimensions().width>800;
   const seen=useRef<number|null>(null);
   const reload=async()=>{const m:Me=await api('me'),n=m.history.filter(h=>h.kind==='Cotisation'&&h.status==='paid').length;
@@ -130,12 +142,10 @@ export default function App(){
     const mine=me.tontines.filter(t=>t.is_member),all=mine.flatMap(dates).sort((a,b)=>+a.d-+b.d),sum=k=>me.history.filter(h=>h.kind===k&&h.status==='paid').reduce((a,h)=>a+h.amount,0);
     const props={me,run,busy,reload};
     if(ADMIN&&me.user.role!=='admin')body=<><T>Application réservée à l’organisateur.</T><Profile {...props} logout={logout} done={done}/></>;
-    else if(ADMIN&&page==='home')body=<><T s={{fontSize:26,fontWeight:'800'}}>Espace organisateur</T><Grid><Stat dark label="Tontines" value={me.tontines.length}/><Stat label="Places occupées" value={me.tontines.reduce((a,t)=>a+t.members,0)}/></Grid><Btn label="Créer une tontine" onPress={()=>go('new')}/><Grid>{me.tontines.map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}, {t.members} membre{t.members>1?'s':''}</T></Card>)}</Grid></>;
+    else if(ADMIN&&page==='home')body=<><T s={{fontSize:26,fontWeight:'800'}}>Espace organisateur</T><Grid><Stat dark label="Tontines" value={me.tontines.length}/><Stat label="Places occupées" value={me.tontines.reduce((a,t)=>a+t.members,0)}/></Grid><Btn label={me.tontines.length?'Ouvrir la tontine':'Créer la tontine'} onPress={()=>go(me.tontines.length?'tontines':'new')}/><Grid>{me.tontines.map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}, {t.members} membre{t.members>1?'s':''}</T></Card>)}</Grid></>;
     else if(page==='home')body=<Dashboard me={me} all={all} money={F} open={go} hide={hide} toggle={()=>setHide(!hide)} chart={<Chart history={me.history}/>}/>;
-    else if(page==='tontines')body=<>{!ADMIN&&<Card><Field label="Code d’invitation" v={code} set={setCode} autoCapitalize="characters"/><Btn off={busy} label="Rejoindre" onPress={()=>run(async()=>{const r=await api('join',{code});await reload();setPage(r.id)})}/></Card>}
-      {ADMIN&&<Btn label="Créer une tontine" onPress={()=>go('new')}/>}
-      {ADMIN&&<Btn alt label="Opérateurs" onPress={()=>run(async()=>setOps(JSON.stringify(await api('admin/countries'),null,1)))}/>}{ops?<Card><T>{ops}</T></Card>:null}
-      <Field label="Rechercher" v={q} set={setQ}/><Grid>{me.tontines.filter(t=>t.name.toLowerCase().includes(q.toLowerCase())).map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontSize:18,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}</T><T s={{color:C.mute}}>{t.members} membre{t.members>1?'s':''}</T></Card>)}</Grid></>;
+    else if(page==='tontines'){const one=[...me.tontines].sort((x,y)=>y.id-x.id)[0];
+      body=one?<Detail key={one.id} id={one.id} {...props}/>:<Card><T s={{fontSize:22,fontWeight:'800'}}>{ADMIN?'Aucune tontine':'La tontine COOPEC-NET'}</T><Btn off={busy} label={ADMIN?'Créer la tontine':'Rejoindre la tontine'} onPress={()=>ADMIN?go('new'):run(async()=>{await api('join',{});await reload()},'Bienvenue dans la tontine')}/></Card>}
     else if(page==='new')body=<Create run={run} busy={busy} done={async id=>{await reload();setPage(id)}}/>;
     else if(page==='plan')body=<Grid>{all.map(x=><Row key={x.t.id+'-'+x.k} a={x.t.name} b={`${D(x.d)} : ${F(x.t.amount)}`} c={x.state}/>)}</Grid>;
     else if(page==='history')body=<><Btn alt label="Exporter CSV" onPress={()=>run(async()=>exportCSV(me.history))}/><Grid>{me.history.map((h,i)=><Row key={i} a={`${h.kind} : ${F(h.amount)}`} b={h.name} c={`${D(h.created_at)}, ${ST[h.status]||h.status}`}>{h.status==='paid'&&<Btn alt label="Reçu" onPress={()=>run(async()=>receipt(h))}/>}</Row>)}</Grid></>;
@@ -143,9 +153,9 @@ export default function App(){
     else if(page==='profile')body=<Profile {...props} logout={logout} done={done}/>;
     else body=<Detail key={page} id={page} {...props}/>;
   }
-  const nav=me&&<View style={{backgroundColor:C.ink,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Image source={IMG.logo} resizeMode="contain" style={{width:200,height:80}}/>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?'#1d3052':'transparent'}}><Icon name={k} color={page===k?C.gold:'#c3cbdc'}/><Text numberOfLines={1} style={{color:page===k?C.gold:'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
-  if(!ADMIN&&ready&&!me&&auth===null&&!resetting)return <View style={{flex:1,...(web&&{height:'100vh'})}}><Home enter={setAuth}/></View>;
-  return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}>{nav}
+  const nav=me&&<View style={{backgroundColor:C.surface,borderColor:C.line,borderRightWidth:wide?1:0,borderTopWidth:wide?0:1,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Pressable onPress={()=>!ADMIN&&setSite(true)} accessibilityLabel="Page d’accueil" style={{flexDirection:'row',alignItems:'center',gap:10,padding:10,marginBottom:12}}><Image source={require('./assets/icon.png')} style={{width:40,height:40,borderRadius:12}}/><View><T s={{fontWeight:'800',letterSpacing:1}}>COOPEC-NET</T><T s={{color:C.mute,fontSize:11}}>{ADMIN?'Organisateur':'Site d’accueil'}</T></View></Pressable>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?C.raise:'transparent'}}><Icon name={k} color={page===k?C.gold:C.mute}/><Text numberOfLines={1} style={{color:page===k?C.gold:C.text,fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
+  if(!ADMIN&&!resetting&&(site||(!me&&auth===null)))return <View style={{flex:1,...(web&&{height:'100vh'})}}><Home logged={!!me} enter={reg=>{setSite(false);if(!me)setAuth(reg)}}/></View>;
+  return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}><Aurora/>{nav}
     <ScrollView key={page} style={{flex:1}} contentContainerStyle={{padding:wide?28:14,gap:14}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
-      {msg?<Card><T>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
+      {!ADMIN&&!wide&&me&&<Btn alt label="Page d’accueil" onPress={()=>setSite(true)}/>}{msg?<Card><T s={{color:C.gold,fontWeight:'700'}}>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
 }

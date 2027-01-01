@@ -85,8 +85,9 @@ async function api(req,env,sql,path){
   }
   if(path==='read'){await sql`update notifications set read=true where user_id=${u.id}`;return{ok:1}}
   if(path==='join'){
-    const[t]=await sql`select * from tontines where code=${String(b.code||'').trim().toUpperCase()}`;
-    if(!t)fail('Code inconnu');
+    // Une seule tontine : aucun code à saisir.
+    const[t]=await sql`select * from tontines order by id desc limit 1`;
+    if(!t)fail('Aucune tontine ouverte');
     const[already]=await sql`select 1 x from members where tontine_id=${t.id} and user_id=${u.id}`;
     if(already)return{id:t.id};
     if(closed(t))fail('Tontine clôturée');
@@ -97,6 +98,7 @@ async function api(req,env,sql,path){
     return{id:t.id};
   }
   if(root==='tontines'&&!id){
+    if(req.method==='POST'&&(await sql`select 1 x from tontines where payout_date>=current_date limit 1`).length)fail('La tontine existe déjà');
     admin();
     const name=String(b.name||'').trim().slice(0,80),date=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d));
     if(!name)fail('Nom obligatoire');
@@ -129,6 +131,11 @@ async function api(req,env,sql,path){
       return{t,members,payouts,owner};
     }
     if(!owner)fail('Réservé à l’organisateur',403);
+    if(action==='remove'){
+      const[{n}]=await sql`select count(*)::int n from contributions where tontine_id=${t.id} and user_id=${+b.user} and status in('paid','pending')`;
+      if(n)fail('Membre avec des cotisations : retrait impossible');
+      await sql`delete from members where tontine_id=${t.id} and user_id=${+b.user}`;return{ok:1};
+    }
     if(action==='cash'){
       if(!(await sql`select 1 x from members where tontine_id=${t.id} and user_id=${+b.user}`).length)fail('Membre inconnu');
       if(closed(t))fail('Tontine clôturée');
