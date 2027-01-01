@@ -10,18 +10,15 @@
   },
   "dependencies": {
     "expo": "^58.1.5",
-    "expo-gl": "~58.0.4",
     "expo-secure-store": "~58.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-svg": "15.16.0",
-    "react-native-web": "~0.21.4",
-    "three": "^0.188.0"
+    "react-native-web": "~0.21.4"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
-    "@types/three": "^0.188.0",
     "typescript": "^7.1.2"
   }
 }
