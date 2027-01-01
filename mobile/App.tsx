@@ -1,6 +1,8 @@
-import {useEffect,useState,useCallback} from 'react';
+import {useEffect,useState,useCallback,useRef} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,Image,Alert,AppState,useWindowDimensions,RefreshControl,SafeAreaView,StatusBar} from 'react-native';
 import Home from './Home';
+import Dashboard,{card} from './Dashboard';
+import Icon from './Icon';
 import type {StyleProp,TextStyle,TextInputProps} from 'react-native';
 import type {Me,DetailData,Tontine,Op} from './types';
 import * as Store from 'expo-secure-store';
@@ -32,7 +34,7 @@ const dates=(t:Tontine)=>Array.from({length:t.periods},(_,i)=>{const d=new Date(
 
 type Node={children?:React.ReactNode};
 const T=({s,children}:Node&{s?:StyleProp<TextStyle>})=><Text style={[{color:C.ink,fontSize:15},s]}>{children}</Text>;
-const Card=({children,dark,onPress}:Node&{dark?:boolean;onPress?:()=>void})=><Pressable disabled={!onPress} onPress={onPress} style={{backgroundColor:dark?C.ink:'#fff',borderRadius:14,padding:16,gap:8,flexGrow:1,minWidth:260}}>{children}</Pressable>;
+const Card=({children,dark,onPress}:Node&{dark?:boolean;onPress?:()=>void})=><Pressable disabled={!onPress} onPress={onPress} style={[card,{flexGrow:1,minWidth:260},dark&&{backgroundColor:C.ink}]}>{children}</Pressable>;
 const Grid=({children}:Node)=><View style={{flexDirection:'row',flexWrap:'wrap',gap:12,width:'100%'}}>{children}</View>;
 const Btn=({label,onPress,alt,off}:{label:string;onPress:()=>void;alt?:boolean;off?:boolean})=><Pressable disabled={off} onPress={onPress} accessibilityRole="button" style={{backgroundColor:alt?'#e4e7ee':C.gold,opacity:off?.5:1,borderRadius:10,padding:13,alignItems:'center'}}><T s={{fontWeight:'700'}}>{label}</T></Pressable>;
 const Field=({label,v,set,...p}:{label:string;v?:string;set:(x:string)=>void}&TextInputProps)=><View style={{gap:4}}><T>{label}</T><TextInput value={v||''} onChangeText={set} autoCapitalize="none" {...p} style={{borderWidth:1,borderColor:'#ccd2dd',borderRadius:10,padding:12,fontSize:16,backgroundColor:'#fff'}}/></View>;
@@ -105,10 +107,12 @@ export default function App(){
   hidden=hide;
   const[auth,setAuth]=useState<boolean|null>(null),[resetting,setResetting]=useState(!!resetKey);
   const wide=useWindowDimensions().width>800;
-  const reload=async()=>setMe(await api('me'));
-  const run=async(fn:()=>unknown,ok?:string)=>{setBusy(true);setMsg('');try{await fn();if(ok)setMsg(ok)}catch(e){setMsg(e.message)}setBusy(false)};
+  const seen=useRef<number|null>(null);
+  const reload=async()=>{const m:Me=await api('me'),n=m.history.filter(h=>h.kind==='Cotisation'&&h.status==='paid').length;
+    if(seen.current!==null&&n>seen.current)setMsg('Bravo, cotisation confirmée !');seen.current=n;setMe(m)};
+  const run=async(fn:()=>unknown,ok?:string)=>{setBusy(true);setMsg('');try{await fn();if(ok)setMsg(m=>m||ok)}catch(e){setMsg(e.message)}setBusy(false)};
   const done=async t=>{token=t;await store.set(t);await reload()};
-  const clear=async()=>{token=null;setAuth(false);setMe(null);setPage('home');await store.set(null)};
+  const clear=async()=>{token=null;seen.current=null;setAuth(false);setMe(null);setPage('home');await store.set(null)};
   onExpire=clear;
   // Statut des paiements actualisé au retour dans l’application.
   useEffect(()=>{const sub=AppState.addEventListener('change',x=>{if(x==='active'&&token)reload().catch(()=>{})});return()=>sub.remove()},[]);
@@ -121,7 +125,7 @@ export default function App(){
   if(me){
     const mine=me.tontines.filter(t=>t.is_member),all=mine.flatMap(dates).sort((a,b)=>+a.d-+b.d),sum=k=>me.history.filter(h=>h.kind===k&&h.status==='paid').reduce((a,h)=>a+h.amount,0);
     const props={me,run,busy,reload};
-    if(page==='home')body=<><Photo name="city"/><T s={{fontSize:26,fontWeight:'800'}}>Bonjour {me.user.name.split(' ')[0]}</T><Grid><Stat dark label="Total cotisé" value={F(sum('Cotisation'))}/><Stat label="Total reçu" value={F(sum('Reversement'))}/><Stat label="Reste à cotiser" value={F(mine.reduce((a,t)=>a+(t.periods-t.paid)*t.amount,0))}/><Stat label="En retard" value={all.filter(x=>x.state==='En retard').length}/></Grid><Chart history={me.history}/><Card><T s={{fontWeight:'800'}}>Prochaines échéances</T>{all.filter(x=>x.state!=='Payée').slice(0,3).map(x=><T key={x.t.id+'-'+x.k}>{x.t.name}, {D(x.d)} : {F(x.t.amount)}</T>)}<T>Progression : {Math.round(100*mine.reduce((a,t)=>a+t.paid,0)/Math.max(1,mine.reduce((a,t)=>a+t.periods,0)))} %</T></Card><Card><T s={{fontWeight:'800'}}>Dernières opérations</T>{me.history.slice(0,5).map((h,i)=><T key={i}>{h.kind}, {h.name} : {F(h.amount)}</T>)}</Card><Btn alt label={hide?'Afficher les montants':'Masquer les montants'} onPress={()=>setHide(!hide)}/></>;
+    if(page==='home')body=<Dashboard me={me} all={all} money={F} open={go} hide={hide} toggle={()=>setHide(!hide)} chart={<Chart history={me.history}/>}/>;
     else if(page==='tontines')body=<><Card><Field label="Code d’invitation" v={code} set={setCode} autoCapitalize="characters"/><Btn off={busy} label="Rejoindre" onPress={()=>run(async()=>{const r=await api('join',{code});await reload();setPage(r.id)})}/></Card>
       {me.user.role==='admin'?<Btn label="Créer une tontine" onPress={()=>go('new')}/>:<Btn alt label="Devenir organisateur" onPress={()=>go('profile')}/>}
       {me.user.role==='admin'&&<Btn alt label="Opérateurs" onPress={()=>run(async()=>setOps(JSON.stringify(await api('admin/countries'),null,1)))}/>}{ops?<Card><T>{ops}</T></Card>:null}
@@ -133,9 +137,9 @@ export default function App(){
     else if(page==='profile')body=<Profile {...props} logout={logout} done={done}/>;
     else body=<Detail key={page} id={page} {...props}/>;
   }
-  const nav=me&&<View style={{backgroundColor:C.ink,flexDirection:wide?'column':'row',width:wide?220:'100%',padding:8,gap:4}}>{wide&&<Image source={IMG.logo} resizeMode="contain" style={{width:200,height:80}}/>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} style={{flex:wide?undefined:1,paddingVertical:wide?14:10,paddingHorizontal:wide?14:0,borderRadius:8,backgroundColor:page===k?'#1d3052':'transparent'}}><Text numberOfLines={1} style={{color:page===k?C.gold:'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
+  const nav=me&&<View style={{backgroundColor:C.ink,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Image source={IMG.logo} resizeMode="contain" style={{width:200,height:80}}/>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?'#1d3052':'transparent'}}><Icon name={k} color={page===k?C.gold:'#c3cbdc'}/><Text numberOfLines={1} style={{color:page===k?C.gold:'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
   if(ready&&!me&&auth===null&&!resetting)return <View style={{flex:1,...(web&&{height:'100vh'})}}><Home enter={setAuth}/></View>;
   return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}>{nav}
-    <ScrollView key={page} style={{flex:1}} contentContainerStyle={{padding:16,gap:12}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
+    <ScrollView key={page} style={{flex:1}} contentContainerStyle={{padding:wide?28:14,gap:14}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
       {msg?<Card><T>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
 }

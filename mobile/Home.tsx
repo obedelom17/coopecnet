@@ -5,7 +5,7 @@ const I={main:require('./assets/main.webp'),'02':require('./assets/02.webp'),'04
 type Section=[shape:string,x:number,dist:number,kicker?:string,title?:string,text?:string,pics?:string[][]];
 const S:Section[]=[
  ['knot',3.4,22],
- ['text',0,13,'Le principe','Ensemble, à tour de rôle','Un montant fixé, un rythme choisi, une date connue.',[['04','En réunion'],['02','Entre proches']]],
+ ['rings',0,13,'Le principe','Ensemble, à tour de rôle','Un montant fixé, un rythme choisi, une date connue.',[['04','En réunion'],['02','Entre proches']]],
  ['circle',3.1,12,'Le cercle','Dix places autour du même engagement','Tournante : un membre reçoit à chaque tour. Épargne : chacun récupère ses cotisations.',[['09','Sur le terrain']]],
  ['pot',-3,12,'La calebasse','Chaque franc a une trace','Versements datés, reçus, rappels. Les membres ne voient pas vos montants.',[['05','En boutique']]],
  ['africa',3,11,'Depuis Lomé','Togo, Bénin, Côte d’Ivoire, Sénégal, Burkina, Mali, Cameroun','Créez votre compte, entrez le code du groupe, cotisez, recevez.',[['07','La remise']]],
