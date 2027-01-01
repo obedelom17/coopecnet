@@ -11,3 +11,4 @@
 ## Deux applications
 - Membres : `npm run build:pages`, sortie `public`.
 - Organisateur : second projet Pages, `npm run build:admin`, sortie `public-admin`.
+- Site d’accueil et connexion : `web/` (Next.js). Application membre web : `/app`.

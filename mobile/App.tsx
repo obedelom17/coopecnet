@@ -1,6 +1,5 @@
 import {useEffect,useState,useCallback,useRef} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,Image,Alert,AppState,useWindowDimensions,RefreshControl,SafeAreaView,StatusBar} from 'react-native';
-import Home from './Home';
 import Dashboard,{card} from './Dashboard';
 import Icon from './Icon';
 import {Rise,Press,Aurora,theme,useTween} from './motion';
@@ -58,10 +57,10 @@ function Reset({run,done}){
   const[f,on]=useForm({});
   return <Card><T s={{fontSize:22,fontWeight:'800'}}>Nouveau mot de passe</T><Field label="Mot de passe" v={f.password} set={on('password')} secureTextEntry/><Btn label="Enregistrer" onPress={()=>run(async()=>{await api('reset',{password:f.password,token:resetKey});history.replaceState(null,'','/');done()},'Mot de passe changé')}/></Card>;
 }
-function Auth({run,done,busy,start,back}){
+function Auth({run,done,busy,start}){
   const[reg,setReg]=useState(start);const[f,on]=useForm({country:'TG',network:NETS.TG[0][0]});
   const[en,setEn]=useState(false),L=x=>en?EN[x]:x;
-  return <>{!ADMIN&&<Btn alt label="Retour à l’accueil" onPress={back}/>}<Photo name="group" h={220}/><Card><Btn alt label={en?'Français':'English'} onPress={()=>setEn(!en)}/><T s={{fontSize:18}}>{L('L’argent circule.')}</T><T s={{fontSize:24,fontWeight:'800'}}>{ADMIN?'COOPEC-NET Organisateur':'COOPEC-NET'}</T>
+  return <><Photo name="group" h={220}/><Card><Btn alt label={en?'Français':'English'} onPress={()=>setEn(!en)}/><T s={{fontSize:18}}>{L('L’argent circule.')}</T><T s={{fontSize:24,fontWeight:'800'}}>{ADMIN?'COOPEC-NET Organisateur':'COOPEC-NET'}</T>
     {reg&&<><Field label={L('Nom complet')} v={f.name} set={on('name')} autoCapitalize="words"/><Country f={f} on={on}/><Field label={L('Téléphone (+228…)')} v={f.phone} set={on('phone')} keyboardType="phone-pad"/></>}
     {ADMIN&&reg&&<Field label="Code organisateur" v={f.adminCode} set={on('adminCode')} secureTextEntry/>}
     <Field label={L('E-mail')} v={f.email} set={on('email')} keyboardType="email-address"/><Field label={L('Mot de passe')} v={f.password} set={on('password')} secureTextEntry/>
@@ -121,7 +120,7 @@ const TABS=ALL.filter(([k])=>ADMIN?k!=='plan'&&k!=='history':k!=='plan'&&k!=='al
 export default function App(){
   const[ready,setReady]=useState(false),[me,setMe]=useState<Me|null>(null),[page,setPage]=useState<string|number>('home'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[code,setCode]=useState(''),[q,setQ]=useState(''),[hide,setHide]=useState(false),[ops,setOps]=useState('');
   hidden=hide;
-  const[auth,setAuth]=useState<boolean|null>(null),[site,setSite]=useState(false),[resetting,setResetting]=useState(!!resetKey);
+  const[auth,setAuth]=useState<boolean|null>(null),[resetting,setResetting]=useState(!!resetKey);
   const wide=useWindowDimensions().width>800;
   const seen=useRef<number|null>(null);
   const reload=async()=>{const m:Me=await api('me'),n=m.history.filter(h=>h.kind==='Cotisation'&&h.status==='paid').length;
@@ -137,7 +136,7 @@ export default function App(){
   const go=(p:string|number)=>{setMsg('');setPage(p)};
   if(!ready)return <View style={{flex:1,backgroundColor:'#03050b',...(web&&{height:'100vh'})}}/>;
   let body:React.ReactNode=null;
-  if(ready&&!me)body=<View style={{width:'100%',maxWidth:460,alignSelf:'center'}}>{resetting?<Reset run={run} done={()=>{setResetting(false);setAuth(false)}}/>:<Auth run={run} done={done} busy={busy} start={!!auth} back={()=>setAuth(null)}/>}</View>;
+  if(ready&&!me)body=<View style={{width:'100%',maxWidth:460,alignSelf:'center'}}>{resetting?<Reset run={run} done={()=>{setResetting(false);setAuth(false)}}/>:<Auth run={run} done={done} busy={busy} start={!!auth}/>}</View>;
   if(me){
     const mine=me.tontines.filter(t=>t.is_member),all=mine.flatMap(dates).sort((a,b)=>+a.d-+b.d),sum=k=>me.history.filter(h=>h.kind===k&&h.status==='paid').reduce((a,h)=>a+h.amount,0);
     const props={me,run,busy,reload};
@@ -154,9 +153,10 @@ export default function App(){
     else body=<Detail key={page} id={page} {...props}/>;
   }
   if(me&&!ADMIN&&(page==='history'||page==='plan'))body=<><View style={{flexDirection:'row',alignSelf:'center',backgroundColor:C.surface,borderRadius:30,padding:4}}>{[['history','Historique'],['plan','Échéancier']].map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{paddingHorizontal:22,paddingVertical:10,borderRadius:26,backgroundColor:page===k?C.raise:'transparent'}}><T s={{fontWeight:'700',color:page===k?C.gold:C.mute}}>{l}</T></Pressable>)}</View>{body}</>;
-  const nav=me&&<View style={{backgroundColor:C.surface,borderColor:C.line,borderRightWidth:wide?1:0,borderTopWidth:wide?0:1,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Pressable onPress={()=>!ADMIN&&setSite(true)} accessibilityLabel="Page d’accueil" style={{flexDirection:'row',alignItems:'center',gap:10,padding:10,marginBottom:12}}><Image source={require('./assets/icon.png')} style={{width:40,height:40,borderRadius:12}}/><View><T s={{fontWeight:'800',letterSpacing:1}}>COOPEC-NET</T><T s={{color:C.mute,fontSize:11}}>{ADMIN?'Organisateur':'Site d’accueil'}</T></View></Pressable>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?C.raise:'transparent'}}><Icon name={k} color={page===k?C.gold:C.mute}/><Text numberOfLines={1} style={{color:page===k?C.gold:C.text,fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
-  if(!ADMIN&&!resetting&&(site||(!me&&auth===null)))return <View style={{flex:1,...(web&&{height:'100vh'})}}><Home logged={!!me} enter={reg=>{setSite(false);if(!me)setAuth(reg)}}/></View>;
+  const nav=me&&<View style={{backgroundColor:C.surface,borderColor:C.line,borderRightWidth:wide?1:0,borderTopWidth:wide?0:1,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Pressable onPress={()=>{if(web&&!ADMIN)location.assign('/')}} accessibilityLabel="Page d’accueil" style={{flexDirection:'row',alignItems:'center',gap:10,padding:10,marginBottom:12}}><Image source={require('./assets/icon.png')} style={{width:40,height:40,borderRadius:12}}/><View><T s={{fontWeight:'800',letterSpacing:1}}>COOPEC-NET</T><T s={{color:C.mute,fontSize:11}}>{ADMIN?'Organisateur':'Espace membre'}</T></View></Pressable>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?C.raise:'transparent'}}><Icon name={k} color={page===k?C.gold:C.mute}/><Text numberOfLines={1} style={{color:page===k?C.gold:C.text,fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
+  // Sur le web, l’accueil et la connexion membres sont le site Next.js.
+  if(web&&!ADMIN&&ready&&!me&&!busy&&!token){location.replace('/connexion/');return null}
   return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}><Aurora/>{nav}
     <ScrollView key={page} style={{flex:1}} contentContainerStyle={{padding:wide?28:14,gap:14}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
-      {!ADMIN&&!wide&&me&&<Pressable onPress={()=>setSite(true)} accessibilityRole="link" style={{alignSelf:'center'}}><T s={{color:C.mute,fontSize:12,letterSpacing:2,fontWeight:'800'}}>COOPEC-NET</T></Pressable>}{msg?<Card><T s={{color:C.gold,fontWeight:'700'}}>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
+      {!ADMIN&&!wide&&me&&<Pressable onPress={()=>{if(web)location.assign('/')}} accessibilityRole="link" style={{alignSelf:'center'}}><T s={{color:C.mute,fontSize:12,letterSpacing:2,fontWeight:'800'}}>COOPEC-NET</T></Pressable>}{msg?<Card><T s={{color:C.gold,fontWeight:'700'}}>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
 }

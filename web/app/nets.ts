@@ -1,0 +1,1 @@
+export const NETS: Record<string, string[][]>={TG:[['moov_tg','Flooz'],['togocel_tg','Mixx by Yas']],BJ:[['mtn_bj','MTN'],['moov_bj','Moov']],CI:[['orange_ci','Orange'],['mtn_ci','MTN'],['wave_ci','Wave']],SN:[['orange_sn','Orange'],['wave_sn','Wave']],BF:[['orange_bf','Orange'],['moov_bf','Moov']],ML:[['orange_ml','Orange']],CM:[['mtn_cm','MTN'],['orange_cm','Orange']]};

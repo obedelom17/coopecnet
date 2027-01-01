@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc -p . && tsc -p mobile",
     "deploy": "npm run build:web && wrangler deploy",
-    "build:web": "cd mobile && npm install && npx expo export -p web --output-dir ../public --clear",
+    "build:web": "cd web && npm install && npm run build && cd .. && rm -rf public && cp -r web/out public && cd mobile && npm install && EXPO_BASE=/app npx expo export -p web --output-dir ../public/app --clear",
     "build:admin": "cd mobile && npm install && EXPO_PUBLIC_APP=admin npx expo export -p web --output-dir ../public-admin --clear",
     "build:pages": "npm run build:web && esbuild src/index.ts --bundle --format=esm --outfile=public/_worker.js"
   },

@@ -8,3 +8,7 @@ public/downloads
 public/_worker.js
 /public/
 /public-admin/
+
+web/.next/
+web/out/
+web/next-env.d.ts
