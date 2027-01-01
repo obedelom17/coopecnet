@@ -2,6 +2,8 @@ name: Web, Android, iOS
 on: {push: {branches: [main]}, workflow_dispatch: {}}
 jobs:
   android:
+    strategy: {matrix: {app: [membre, admin]}}
+    env: {EXPO_PUBLIC_APP: '${{ matrix.app }}'}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,17 +13,19 @@ jobs:
         with: {distribution: temurin, java-version: 17}
       - run: cd mobile && npm install && npx expo prebuild -p android && cd android && ./gradlew assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../../coopec-net.apk
       - uses: actions/upload-artifact@v4
-        with: {name: apk, path: coopec-net.apk}
+        with: {name: 'apk-${{ matrix.app }}', path: coopec-net.apk}
   ios:
+    strategy: {matrix: {app: [membre, admin]}}
+    env: {EXPO_PUBLIC_APP: '${{ matrix.app }}'}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: cd mobile && npm install && npx expo prebuild -p ios && cd ios && pod install && xcodebuild -workspace *.xcworkspace -scheme COOPECNET -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - run: cd mobile && npm install && npx expo prebuild -p ios && cd ios && pod install && xcodebuild -workspace *.xcworkspace -scheme $(basename *.xcworkspace .xcworkspace) -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - run: cd mobile/ios && mkdir Payload && cp -r build/Build/Products/Release-iphoneos/*.app Payload/ && zip -r ../../coopec-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
-        with: {name: ipa, path: coopec-unsigned.ipa}
+        with: {name: 'ipa-${{ matrix.app }}', path: coopec-unsigned.ipa}
   deploy:
     needs: android
     runs-on: ubuntu-latest

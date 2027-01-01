@@ -29,7 +29,9 @@ async function api(req,env,sql,path){
     if(!r.ok)r=await auth('/sign-in/email',{body:{email,password:b.password}});
     if(!r.ok)fail('Inscription refusée : '+(r.data?.message||'e-mail déjà utilisé ?'));
     if(!r.token)fail('Vérifiez votre e-mail, puis connectez-vous');
-    const role=b.adminCode&&same(b.adminCode,env.ADMIN_CODE)?'admin':'member';
+    // Un seul organisateur.
+    const[{admins}]=await sql`select count(*)::int admins from users where role='admin'`;
+    const role=!admins&&b.adminCode&&same(b.adminCode,env.ADMIN_CODE)?'admin':'member';
     await sql`insert into users(auth_id,email,name,phone,country,network,role) values(${r.data.user.id},${email},${b.name.trim().slice(0,60)},${phone},${b.country},${b.network},${role}) on conflict(auth_id) do nothing`;
     return{token:r.token};
   }
@@ -78,7 +80,8 @@ async function api(req,env,sql,path){
     const[{n}]=await sql`select count(*)::int n from audit where actor=${u.id} and action='organizer-fail' and at>now()-interval '1 hour'`;
     if(n>=5)fail('Trop de tentatives, patientez',429);
     if(!same(String(b.code||''),env.ADMIN_CODE)){await log('organizer-fail','');fail('Code organisateur incorrect')}
-    await sql`update users set role='admin' where id=${u.id}`;await log('organizer','');return{ok:1};
+    const done=await sql`update users set role='admin' where id=${u.id} and not exists(select 1 from users where role='admin') returning id`;
+    if(!done.length)fail('Un organisateur existe déjà',403);await log('organizer','');return{ok:1};
   }
   if(path==='read'){await sql`update notifications set read=true where user_id=${u.id}`;return{ok:1}}
   if(path==='join'){

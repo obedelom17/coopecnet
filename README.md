@@ -7,3 +7,7 @@
 - Organisateur : Profil > Devenir organisateur (ADMIN_CODE).
 - Production : SASPAY_URL=https://api.saspay.me/api/v1, clé sk_live (Pages et wrangler.toml).
 - Reversements : IP fixe en liste blanche (scripts/payout-relay.ts, SASPAY_PAYOUT_URL).
+
+## Deux applications
+- Membres : `npm run build:pages`, sortie `public`.
+- Organisateur : second projet Pages, `npm run build:admin`, sortie `public-admin`.

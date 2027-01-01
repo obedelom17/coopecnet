@@ -15,6 +15,8 @@ const COUNTRY={TG:'Togo',BJ:'Bénin',CI:'Côte d’Ivoire',SN:'Sénégal',BF:'Bu
 let hidden=false;
 const F=(n:number|string)=>(hidden?'•••':Number(n).toLocaleString('fr-FR'))+' F',D=(d:string|Date)=>new Date(d).toLocaleDateString('fr-FR');
 const ST={paid:'Payé',pending:'En attente',processing:'En cours',failed:'Échec'};
+// Deux applications, un seul code : EXPO_PUBLIC_APP=admin pour l’organisateur.
+const ADMIN=process.env.EXPO_PUBLIC_APP==='admin';
 const C={ink:'#0b1d3a',gold:'#c7a44a',bg:'#eef0f4',mute:'#5b6578'};
 let token:string|null=null,onExpire=()=>{};
 async function api(path:string,body?:unknown):Promise<any>{
@@ -58,8 +60,9 @@ function Reset({run,done}){
 function Auth({run,done,busy,start,back}){
   const[reg,setReg]=useState(start);const[f,on]=useForm({country:'TG',network:NETS.TG[0][0]});
   const[en,setEn]=useState(false),L=x=>en?EN[x]:x;
-  return <><Btn alt label="Retour à l’accueil" onPress={back}/><Photo name="group" h={220}/><Card><Btn alt label={en?'Français':'English'} onPress={()=>setEn(!en)}/><T s={{fontSize:18}}>{L('L’argent circule.')}</T><T s={{fontSize:24,fontWeight:'800'}}>COOPEC-NET</T>
+  return <>{!ADMIN&&<Btn alt label="Retour à l’accueil" onPress={back}/>}<Photo name="group" h={220}/><Card><Btn alt label={en?'Français':'English'} onPress={()=>setEn(!en)}/><T s={{fontSize:18}}>{L('L’argent circule.')}</T><T s={{fontSize:24,fontWeight:'800'}}>{ADMIN?'COOPEC-NET Organisateur':'COOPEC-NET'}</T>
     {reg&&<><Field label={L('Nom complet')} v={f.name} set={on('name')} autoCapitalize="words"/><Country f={f} on={on}/><Field label={L('Téléphone (+228…)')} v={f.phone} set={on('phone')} keyboardType="phone-pad"/></>}
+    {ADMIN&&reg&&<Field label="Code organisateur" v={f.adminCode} set={on('adminCode')} secureTextEntry/>}
     <Field label={L('E-mail')} v={f.email} set={on('email')} keyboardType="email-address"/><Field label={L('Mot de passe')} v={f.password} set={on('password')} secureTextEntry/>
     <Btn off={busy} label={L(reg?'Créer mon compte':'Se connecter')} onPress={()=>run(async()=>done((await api(reg?'register':'login',f)).token))}/>
     <Btn alt label={L(reg?'J’ai un compte':'Créer un compte')} onPress={()=>setReg(!reg)}/>
@@ -75,12 +78,12 @@ function Detail({id,me,run,busy,reload}){
   const early=t.mode==='rotative'&&String(t.start_date).slice(0,10)>new Date().toISOString().slice(0,10);
   const act=(a,body,msg)=>run(async()=>{const r=await api(`tontine/${id}/${a}`,body);if(r.checkout_url)await Linking.openURL(r.checkout_url);await load();await reload()},msg);
   return <><T s={{fontSize:24,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}, {t.frequency==='weekly'?'chaque semaine':'chaque mois'}. Reversement : {D(t.payout_date)}</T>
-    {my?.is_member&&!early&&my.paid<t.periods&&<Btn off={busy} label={'Cotiser '+F(t.amount)} onPress={()=>confirmer('Payer '+F(t.amount)+' ?',()=>act('pay',{},'Validez sur votre téléphone'))}/>}
-    {owner&&<><Btn alt label={'Inviter : '+t.code} onPress={()=>web?run(()=>navigator.clipboard.writeText(t.code),'Code copié'):Share.share({message:'Code tontine : '+t.code})}/>
+    {!ADMIN&&my?.is_member&&!early&&my.paid<t.periods&&<Btn off={busy} label={'Cotiser '+F(t.amount)} onPress={()=>confirmer('Payer '+F(t.amount)+' ?',()=>act('pay',{},'Validez sur votre téléphone'))}/>}
+    {ADMIN&&owner&&<><Btn alt label={'Inviter : '+t.code} onPress={()=>web?run(()=>navigator.clipboard.writeText(t.code),'Code copié'):Share.share({message:'Code tontine : '+t.code})}/>
       <Btn off={busy} label="Lancer les reversements" onPress={()=>confirmer('Envoyer les reversements dus ?',()=>act('payout',{},'Reversements traités'))}/></>}
-    <Grid>{members.map((m,i)=><Card key={m.id||i}><T s={{fontWeight:'700'}}>{m.name}</T>{owner&&<><T>{m.phone} : {m.paid}/{t.periods}</T>{(m.paid??0)<t.periods&&!early&&<Btn alt off={busy} label={'Espèces reçues '+F(t.amount)} onPress={()=>confirmer(`Espèces de ${m.name} : ${F(t.amount)} ?`,()=>act('cash',{user:m.id},'Enregistré'))}/>}</>}</Card>)}</Grid>
+    <Grid>{members.map((m,i)=><Card key={m.id||i}><T s={{fontWeight:'700'}}>{m.name}</T>{ADMIN&&owner&&<><T>{m.phone} : {m.paid}/{t.periods}</T>{(m.paid??0)<t.periods&&!early&&<Btn alt off={busy} label={'Espèces reçues '+F(t.amount)} onPress={()=>confirmer(`Espèces de ${m.name} : ${F(t.amount)} ?`,()=>act('cash',{user:m.id},'Enregistré'))}/>}</>}</Card>)}</Grid>
     {payouts.map(p=><Card key={p.id}><T>{p.name} : {F(p.amount)}, {ST[p.status]||p.status}</T>{p.status==='failed'&&<Btn alt label="Réessayer" onPress={()=>act('retry',{payout:p.id},'Relancé')}/>}</Card>)}
-    {owner&&<Card><Field label="Annonce aux membres" v={text} set={setText}/><Btn alt off={busy||!text} label="Envoyer" onPress={()=>act('announce',{text},'Annonce envoyée')}/></Card>}</>;
+    {ADMIN&&owner&&<Card><Field label="Annonce aux membres" v={text} set={setText}/><Btn alt off={busy||!text} label="Envoyer" onPress={()=>act('announce',{text},'Annonce envoyée')}/></Card>}</>;
 }
 
 function Create({run,busy,done}){
@@ -95,13 +98,14 @@ function Create({run,busy,done}){
 function Profile({me,run,busy,reload,logout,done}){
   const u=me.user;const[f,on]=useForm({name:u.name,country:u.country,network:u.network});
   return <Grid><Card><Field label="Nom complet" v={f.name} set={on('name')}/><Country f={f} on={on}/><Btn off={busy} label="Enregistrer" onPress={()=>run(async()=>{await api('profile',f);await reload()},'Enregistré')}/></Card>
-    {u.role!=='admin'&&<Card><Field label="Code organisateur" v={f.code} set={on('code')} secureTextEntry/><Btn off={busy} label="Devenir organisateur" onPress={()=>run(async()=>{await api('organizer',{code:f.code});await reload()},'Mode organisateur activé')}/></Card>}
+    {ADMIN&&u.role!=='admin'&&<Card><Field label="Code organisateur" v={f.code} set={on('code')} secureTextEntry/><Btn off={busy} label="Devenir organisateur" onPress={()=>run(async()=>{await api('organizer',{code:f.code});await reload()},'Mode organisateur activé')}/></Card>}
     <Card><Field label="Mot de passe actuel" v={f.old} set={on('old')} secureTextEntry/><Field label="Nouveau" v={f.next} set={on('next')} secureTextEntry/><Btn alt off={busy} label="Changer" onPress={()=>run(async()=>{const r=await api('password',{old:f.old,next:f.next});if(r.token)await done(r.token)},'Mot de passe changé')}/><Btn alt label="Se déconnecter" onPress={logout}/></Card></Grid>;
 }
 
 const resetKey=web?new URLSearchParams(location.search).get('token'):null;
 const confirmer=(q,ok)=>{if(web){if(window.confirm(q))ok()}else Alert.alert('Confirmation',q,[{text:'Annuler',style:'cancel'},{text:'Confirmer',onPress:ok}])};
-const TABS=[['home','Accueil'],['tontines','Tontines'],['plan','Échéancier'],['history','Historique'],['alerts','Alertes'],['profile','Profil']];
+const ALL=[['home','Accueil'],['tontines','Tontines'],['plan','Échéancier'],['history','Historique'],['alerts','Alertes'],['profile','Profil']];
+const TABS=ADMIN?ALL.filter(([k])=>k!=='plan'&&k!=='history'):ALL;
 export default function App(){
   const[ready,setReady]=useState(false),[me,setMe]=useState<Me|null>(null),[page,setPage]=useState<string|number>('home'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[code,setCode]=useState(''),[q,setQ]=useState(''),[hide,setHide]=useState(false),[ops,setOps]=useState('');
   hidden=hide;
@@ -121,14 +125,16 @@ export default function App(){
   const go=(p:string|number)=>{setMsg('');setPage(p)};
   if(!ready)return <View style={{flex:1,backgroundColor:'#03050b',...(web&&{height:'100vh'})}}/>;
   let body:React.ReactNode=null;
-  if(ready&&!me)body=<View style={{width:'100%',maxWidth:460,alignSelf:'center'}}>{resetting?<Reset run={run} done={()=>{setResetting(false);setAuth(false)}}/>:<Auth run={run} done={done} busy={busy} start={auth} back={()=>setAuth(null)}/>}</View>;
+  if(ready&&!me)body=<View style={{width:'100%',maxWidth:460,alignSelf:'center'}}>{resetting?<Reset run={run} done={()=>{setResetting(false);setAuth(false)}}/>:<Auth run={run} done={done} busy={busy} start={!!auth} back={()=>setAuth(null)}/>}</View>;
   if(me){
     const mine=me.tontines.filter(t=>t.is_member),all=mine.flatMap(dates).sort((a,b)=>+a.d-+b.d),sum=k=>me.history.filter(h=>h.kind===k&&h.status==='paid').reduce((a,h)=>a+h.amount,0);
     const props={me,run,busy,reload};
-    if(page==='home')body=<Dashboard me={me} all={all} money={F} open={go} hide={hide} toggle={()=>setHide(!hide)} chart={<Chart history={me.history}/>}/>;
-    else if(page==='tontines')body=<><Card><Field label="Code d’invitation" v={code} set={setCode} autoCapitalize="characters"/><Btn off={busy} label="Rejoindre" onPress={()=>run(async()=>{const r=await api('join',{code});await reload();setPage(r.id)})}/></Card>
-      {me.user.role==='admin'?<Btn label="Créer une tontine" onPress={()=>go('new')}/>:<Btn alt label="Devenir organisateur" onPress={()=>go('profile')}/>}
-      {me.user.role==='admin'&&<Btn alt label="Opérateurs" onPress={()=>run(async()=>setOps(JSON.stringify(await api('admin/countries'),null,1)))}/>}{ops?<Card><T>{ops}</T></Card>:null}
+    if(ADMIN&&me.user.role!=='admin')body=<><T>Application réservée à l’organisateur.</T><Profile {...props} logout={logout} done={done}/></>;
+    else if(ADMIN&&page==='home')body=<><T s={{fontSize:26,fontWeight:'800'}}>Espace organisateur</T><Grid><Stat dark label="Tontines" value={me.tontines.length}/><Stat label="Places occupées" value={me.tontines.reduce((a,t)=>a+t.members,0)}/></Grid><Btn label="Créer une tontine" onPress={()=>go('new')}/><Grid>{me.tontines.map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}, {t.members} membre{t.members>1?'s':''}</T></Card>)}</Grid></>;
+    else if(page==='home')body=<Dashboard me={me} all={all} money={F} open={go} hide={hide} toggle={()=>setHide(!hide)} chart={<Chart history={me.history}/>}/>;
+    else if(page==='tontines')body=<>{!ADMIN&&<Card><Field label="Code d’invitation" v={code} set={setCode} autoCapitalize="characters"/><Btn off={busy} label="Rejoindre" onPress={()=>run(async()=>{const r=await api('join',{code});await reload();setPage(r.id)})}/></Card>}
+      {ADMIN&&<Btn label="Créer une tontine" onPress={()=>go('new')}/>}
+      {ADMIN&&<Btn alt label="Opérateurs" onPress={()=>run(async()=>setOps(JSON.stringify(await api('admin/countries'),null,1)))}/>}{ops?<Card><T>{ops}</T></Card>:null}
       <Field label="Rechercher" v={q} set={setQ}/><Grid>{me.tontines.filter(t=>t.name.toLowerCase().includes(q.toLowerCase())).map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontSize:18,fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}</T><T s={{color:C.mute}}>{t.members} membre{t.members>1?'s':''}</T></Card>)}</Grid></>;
     else if(page==='new')body=<Create run={run} busy={busy} done={async id=>{await reload();setPage(id)}}/>;
     else if(page==='plan')body=<Grid>{all.map(x=><Row key={x.t.id+'-'+x.k} a={x.t.name} b={`${D(x.d)} : ${F(x.t.amount)}`} c={x.state}/>)}</Grid>;
@@ -138,7 +144,7 @@ export default function App(){
     else body=<Detail key={page} id={page} {...props}/>;
   }
   const nav=me&&<View style={{backgroundColor:C.ink,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Image source={IMG.logo} resizeMode="contain" style={{width:200,height:80}}/>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?'#1d3052':'transparent'}}><Icon name={k} color={page===k?C.gold:'#c3cbdc'}/><Text numberOfLines={1} style={{color:page===k?C.gold:'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
-  if(ready&&!me&&auth===null&&!resetting)return <View style={{flex:1,...(web&&{height:'100vh'})}}><Home enter={setAuth}/></View>;
+  if(!ADMIN&&ready&&!me&&auth===null&&!resetting)return <View style={{flex:1,...(web&&{height:'100vh'})}}><Home enter={setAuth}/></View>;
   return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}>{nav}
     <ScrollView key={page} style={{flex:1}} contentContainerStyle={{padding:wide?28:14,gap:14}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
       {msg?<Card><T>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
