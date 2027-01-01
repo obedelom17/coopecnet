@@ -1,9 +1,7 @@
 name = "coopec-tontine"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
-[assets]
-directory = "public"
-binding = "ASSETS"
+# Worker : cron et API seulement. Le site est servi par Pages.
 [triggers]
 crons = ["*/10 * * * *"]
 [vars]

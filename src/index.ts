@@ -159,7 +159,7 @@ async function api(req,env,sql,path){
 export default{
   async fetch(req,env){
     const{pathname}=new URL(req.url);
-    if(!pathname.startsWith('/api/'))return env.ASSETS.fetch(req);
+    if(!pathname.startsWith('/api/'))return env.ASSETS?env.ASSETS.fetch(req):new Response('Introuvable',{status:404});
     if(req.method==='OPTIONS')return new Response(null,{headers:cors});
     const missing=['DATABASE_URL','NEON_AUTH_URL'].filter(k=>!env[k]);
     if(missing.length)return json({error:'Configuration manquante : '+missing.join(', ')},500);

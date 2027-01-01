@@ -34,7 +34,7 @@ export default function Home({enter}){
           {n===0?<><P s={{fontSize:wide?52:34,fontWeight:'800'}}>L’argent circule.{'\n'}<P s={{fontSize:wide?52:34,color:'#c7a44a'}}>La confiance reste.</P></P><P>La tontine COOPEC-NET, par mobile money.</P><B label="Se connecter" onPress={()=>enter(false)}/><B alt label="Créer mon compte" onPress={()=>enter(true)}/><Image source={I.main} resizeMode="contain" style={{width:'100%',height:height*.3}}/><P s={{fontSize:12,opacity:.7}}>Aperçu illustratif. Défilez.</P></>
           :<>{kicker?<P s={{color:'#c7a44a'}}>{kicker}</P>:null}<P s={{fontSize:28,fontWeight:'800'}}>{title}</P>{text?<P>{text}</P>:null}</>}
           {pics&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{pics.map(([k,t])=><View key={t} style={{flexGrow:1,flexBasis:pics.length>2?'30%':'45%',gap:4}}><View style={{height:height*(pics.length>2?.17:.24),overflow:'hidden',borderRadius:10}}><Image source={I[k]} resizeMode="cover" style={{width:'100%',height:'100%'}}/></View><P s={{fontSize:12}}>{t}</P></View>)}</View>}
-          {n===6&&(Platform.OS==='web'?<B label="Télécharger l’APK Android" onPress={()=>Linking.openURL('/downloads/coopec-net.apk')}/>:<B label="Ouvrir la version web" onPress={()=>Linking.openURL('https://coopecnet.pages.dev')}/>)}
+          {n===6&&Platform.OS!=='web'&&<B label="Ouvrir la version web" onPress={()=>Linking.openURL('https://coopecnet.pages.dev')}/>}
           {n===8&&FAQ.map(([q,a],k)=><Pressable key={q} onPress={()=>setOpen(open===k?-1:k)} style={{paddingVertical:10,gap:6}}><P s={{fontWeight:'700'}}>{q}</P>{open===k&&<P>{a}</P>}</Pressable>)}
           {n===9&&<B label="Créer mon compte" onPress={()=>enter(true)}/>}
         </View></View></View>)}
