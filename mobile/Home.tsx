@@ -2,7 +2,8 @@ import {useState,useEffect,useRef} from 'react';
 import {View,Text,Image,ScrollView,Pressable,Platform,Linking} from 'react-native';
 import World from './World';
 const I={main:require('./assets/main.webp'),'02':require('./assets/02.webp'),'04':require('./assets/group.webp'),'05':require('./assets/05.webp'),'07':require('./assets/07.webp'),'08':require('./assets/08.webp'),'09':require('./assets/city.webp')};
-const S=[
+type Section=[shape:string,x:number,dist:number,kicker?:string,title?:string,text?:string,pics?:string[][]];
+const S:Section[]=[
  ['knot',3.4,22],
  ['text',0,13,'Le principe','Ensemble, à tour de rôle','Un montant fixé, un rythme choisi, une date connue.',[['04','En réunion'],['02','Entre proches']]],
  ['circle',3.1,12,'Le cercle','Dix places autour du même engagement','Tournante : un membre reçoit à chaque tour. Épargne : chacun récupère ses cotisations.',[['09','Sur le terrain']]],
@@ -15,11 +16,11 @@ const S=[
  ['rings',0,12,'','Entrez dans le cercle.','COOPEC-NET, coopérative d’épargne, Lomé'],
 ];
 const FAQ=[['Qui détient l’argent ?','L’organisateur, sur son compte SasPay.'],['Qui voit mes montants ?','Vous et l’organisateur.'],['Et les espèces ?','L’organisateur les enregistre.'],['Un reversement échoue ?','Il est signalé, puis relancé.']];
-const P=({s,children})=><Text style={[{color:'#fff',fontSize:16},s]}>{children}</Text>;
-const B=({label,onPress,alt})=><Pressable onPress={onPress} accessibilityRole="button" style={{backgroundColor:alt?'#ffffff22':'#c7a44a',padding:13,borderRadius:10,alignItems:'center'}}><P s={{fontWeight:'700',color:alt?'#fff':'#0b1d3a'}}>{label}</P></Pressable>;
+const P=({s,children}:{s?:any;children?:React.ReactNode})=><Text style={[{color:'#fff',fontSize:16},s]}>{children}</Text>;
+const B=({label,onPress,alt}:{label:string;onPress:()=>void;alt?:boolean})=><Pressable onPress={onPress} accessibilityRole="button" style={{backgroundColor:alt?'#ffffff22':'#c7a44a',padding:13,borderRadius:10,alignItems:'center'}}><P s={{fontWeight:'700',color:alt?'#fff':'#0b1d3a'}}>{label}</P></Pressable>;
 export default function Home({enter}){
   const[size,setSize]=useState({width:0,height:0}),[i,setI]=useState(0),[open,setOpen]=useState(-1);
-  const list=useRef(null),tops=useRef([]);
+  const list=useRef<any>(null),tops=useRef<number[]>([]);
   // Web : molette alourdie, sans jamais bloquer. Tactile : défilement natif.
   useEffect(()=>{if(Platform.OS!=='web'||!size.height)return;const n=list.current?.getScrollableNode();if(!n)return;
     const wheel=e=>{if(e.ctrlKey)return;e.preventDefault();n.scrollTop+=e.deltaY*(e.deltaMode===1?16:1)*.45};

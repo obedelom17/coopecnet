@@ -1,0 +1,1 @@
+{"extends":"expo/tsconfig.base","compilerOptions":{"strict":true,"noImplicitAny":false,"useUnknownInCatchVariables":false,"resolveJsonModule":true},"include":["**/*.ts","**/*.tsx"],"exclude":["node_modules","dist"]}
