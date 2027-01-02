@@ -1,7 +1,6 @@
 'use client';
 import {motion,AnimatePresence,MotionConfig} from 'motion/react';
 import {useEffect,useState} from 'react';
-import {Wheel} from '../ui';
 import {NETS} from '../nets';
 const PAYS:Record<string,string>={TG:'Togo',BJ:'Bénin',CI:'Côte d’Ivoire',SN:'Sénégal',BF:'Burkina Faso',ML:'Mali',CM:'Cameroun'};
 type Mode='login'|'register'|'forgot'|'reset';
@@ -22,7 +21,7 @@ export default function Connexion(){
   }
   const strength=[/.{8,}/,/[A-Z]/,/\d/,/[^\w]/].filter(r=>r.test(f.password||'')).length;
   return <MotionConfig reducedMotion="user"><main className="auth">
-    <aside><div className="aurora"/><a className="logo" href="/"><img src="/img/icon.png" alt=""/>COOPEC-NET</a><Wheel/></aside>
+    <aside><img className="photo" src="/img/marche.webp" alt=""/><a className="logo" href="/"><img src="/img/icon.png" alt=""/>COOPEC-NET</a></aside>
     <div className="panel"><a className="back" href="/">Retour au site</a>
       <AnimatePresence mode="wait"><motion.form key={mode+step} onSubmit={send} initial={{opacity:0,x:40}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-40}} transition={{duration:.28}}>
         <h1>{TITLE[mode]}</h1>{mode==='register'&&<div className="dots"><i className="on"/><i className={step?'on':''}/></div>}

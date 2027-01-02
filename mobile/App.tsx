@@ -2,7 +2,7 @@ import {useEffect,useState,useCallback,useRef} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,Image,Alert,AppState,useWindowDimensions,RefreshControl,SafeAreaView,StatusBar} from 'react-native';
 import Dashboard,{card} from './Dashboard';
 import Icon from './Icon';
-import {Rise,Press,Aurora,theme,useTween} from './motion';
+import {Rise,Press,theme,useTween,serif} from './motion';
 import type {StyleProp,TextStyle,TextInputProps} from 'react-native';
 import type {Me,DetailData,Tontine,Op} from './types';
 import * as Store from 'expo-secure-store';
@@ -89,7 +89,7 @@ function Detail({id,me,run,busy,reload}){
 function Hero({t,members,owner,paid}:{t:Tontine;members:DetailData['members'];owner:boolean;paid:number}){
   const done=owner?members.reduce((a,m)=>a+(m.paid??0),0):paid,total=t.periods*(owner?Math.max(1,members.length):1);
   const pct=useTween(100*Math.min(1,done/Math.max(1,total)),1400),days=Math.max(0,Math.ceil((+new Date(t.payout_date)-Date.now())/864e5));
-  return <Card dark><T s={{color:C.gold,fontWeight:'700'}}>{t.mode==='rotative'?'Tournante':'Épargne'}, {t.frequency==='weekly'?'chaque semaine':'chaque mois'}</T><T s={{fontSize:30,fontWeight:'800'}}>{t.name}</T>
+  return <Card><Image source={require('./assets/amis.webp')} resizeMode="cover" style={{width:'100%',height:190,borderRadius:10}}/><T s={{color:C.gold,fontWeight:'700'}}>{t.mode==='rotative'?'Tournante':'Épargne'}, {t.frequency==='weekly'?'chaque semaine':'chaque mois'}</T><T s={{fontSize:32,fontFamily:serif}}>{t.name}</T>
     <T s={{fontSize:20}}>{F(t.amount)} par échéance</T>
     <View style={{height:12,borderRadius:6,backgroundColor:C.bg}}><View style={{height:12,borderRadius:6,backgroundColor:C.gold,width:`${pct}%`}}/></View>
     <T s={{color:C.mute}}>{Math.round(pct)} % {owner?'collecté':'réglé'}. Reversement le {D(t.payout_date)}, dans {days} j.</T>
@@ -118,7 +118,7 @@ const confirmer=(q,ok)=>{if(web){if(window.confirm(q))ok()}else Alert.alert('Con
 const ALL=[['home','Accueil'],['tontines','Tontines'],['plan','Échéancier'],['history','Historique'],['alerts','Alertes'],['profile','Profil']];
 const TABS=ALL.filter(([k])=>ADMIN?k!=='plan'&&k!=='history':k!=='plan'&&k!=='alerts').map(([k,l])=>[k,k==='history'?'Activité':k==='tontines'?'Tontine':l]);
 export default function App(){
-  const[ready,setReady]=useState(false),[me,setMe]=useState<Me|null>(null),[page,setPage]=useState<string|number>('home'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[code,setCode]=useState(''),[q,setQ]=useState(''),[hide,setHide]=useState(false),[ops,setOps]=useState('');
+  const[ready,setReady]=useState(false),[me,setMe]=useState<Me|null>(null),[page,setPage]=useState<string|number>('home'),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[code,setCode]=useState(''),[slip,setSlip]=useState<Op|null>(null),[q,setQ]=useState(''),[hide,setHide]=useState(false),[ops,setOps]=useState('');
   hidden=hide;
   const[auth,setAuth]=useState<boolean|null>(null),[resetting,setResetting]=useState(!!resetKey);
   const wide=useWindowDimensions().width>800;
@@ -133,7 +133,7 @@ export default function App(){
   useEffect(()=>{const sub=AppState.addEventListener('change',x=>{if(x==='active'&&token)reload().catch(()=>{})});return()=>sub.remove()},[]);
   const logout=()=>{api('logout',{}).catch(()=>{});clear()};
   useEffect(()=>{run(async()=>{token=await store.get();if(token)await reload()}).then(()=>setReady(true))},[]);
-  const go=(p:string|number)=>{setMsg('');setPage(p)};
+  const go=(p:string|number)=>{setSlip(null);setMsg('');setPage(p)};
   if(!ready)return <View style={{flex:1,backgroundColor:'#03050b',...(web&&{height:'100vh'})}}/>;
   let body:React.ReactNode=null;
   if(ready&&!me)body=<View style={{width:'100%',maxWidth:460,alignSelf:'center'}}>{resetting?<Reset run={run} done={()=>{setResetting(false);setAuth(false)}}/>:<Auth run={run} done={done} busy={busy} start={!!auth}/>}</View>;
@@ -147,16 +147,19 @@ export default function App(){
       body=one?<Detail key={one.id} id={one.id} {...props}/>:<Card><T s={{fontSize:22,fontWeight:'800'}}>{ADMIN?'Aucune tontine':'La tontine COOPEC-NET'}</T><Btn off={busy} label={ADMIN?'Créer la tontine':'Rejoindre la tontine'} onPress={()=>ADMIN?go('new'):run(async()=>{await api('join',{});await reload()},'Bienvenue dans la tontine')}/></Card>}
     else if(page==='new')body=<Create run={run} busy={busy} done={async id=>{await reload();setPage(id)}}/>;
     else if(page==='plan')body=<Grid>{all.map(x=><Row key={x.t.id+'-'+x.k} a={x.t.name} b={`${D(x.d)} : ${F(x.t.amount)}`} c={x.state}/>)}</Grid>;
-    else if(page==='history')body=<><Btn alt label="Exporter CSV" onPress={()=>run(async()=>exportCSV(me.history))}/><Grid>{me.history.map((h,i)=><Row key={i} a={`${h.kind} : ${F(h.amount)}`} b={h.name} c={`${D(h.created_at)}, ${ST[h.status]||h.status}`}>{h.status==='paid'&&<Pressable onPress={()=>run(async()=>receipt(h))} accessibilityRole="button" style={{paddingVertical:6}}><T s={{color:C.gold,fontWeight:'700'}}>Voir le reçu</T></Pressable>}</Row>)}</Grid></>;
+    else if(page==='history')body=<><Btn alt label="Exporter CSV" onPress={()=>run(async()=>exportCSV(me.history))}/><Grid>{me.history.map((h,i)=><Row key={i} a={`${h.kind} : ${F(h.amount)}`} b={h.name} c={`${D(h.created_at)}, ${ST[h.status]||h.status}`}>{h.status==='paid'&&<Pressable onPress={()=>setSlip(h)} accessibilityRole="button" style={{paddingVertical:6}}><T s={{color:C.gold,fontWeight:'700'}}>Voir le reçu</T></Pressable>}</Row>)}</Grid></>;
     else if(page==='alerts')body=<><Btn alt label="Tout marquer lu" onPress={()=>run(async()=>{await api('read',{});await reload()})}/><Grid>{me.notes.map((n,i)=><Row key={i} a={n.body} b={D(n.created_at)} c={n.read?'':'Nouveau'}/>)}</Grid></>;
     else if(page==='profile')body=<Profile {...props} logout={logout} done={done}/>;
     else body=<Detail key={page} id={page} {...props}/>;
   }
   if(me&&!ADMIN&&(page==='history'||page==='plan'))body=<><View style={{flexDirection:'row',alignSelf:'center',backgroundColor:C.surface,borderRadius:30,padding:4}}>{[['history','Historique'],['plan','Échéancier']].map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{paddingHorizontal:22,paddingVertical:10,borderRadius:26,backgroundColor:page===k?C.raise:'transparent'}}><T s={{fontWeight:'700',color:page===k?C.gold:C.mute}}>{l}</T></Pressable>)}</View>{body}</>;
-  const nav=me&&<View style={{backgroundColor:C.surface,borderColor:C.line,borderRightWidth:wide?1:0,borderTopWidth:wide?0:1,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Pressable onPress={()=>{if(web&&!ADMIN)location.assign('/')}} accessibilityLabel="Page d’accueil" style={{flexDirection:'row',alignItems:'center',gap:10,padding:10,marginBottom:12}}><Image source={require('./assets/icon.png')} style={{width:40,height:40,borderRadius:12}}/><View><T s={{fontWeight:'800',letterSpacing:1}}>COOPEC-NET</T><T s={{color:C.mute,fontSize:11}}>{ADMIN?'Organisateur':'Espace membre'}</T></View></Pressable>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?C.raise:'transparent'}}><Icon name={k} color={page===k?C.gold:C.mute}/><Text numberOfLines={1} style={{color:page===k?C.gold:C.text,fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
+  if(slip&&me&&page==='history')body=<View style={[card,{width:'100%',maxWidth:440,alignSelf:'center',gap:12}]}><T s={{fontSize:24,fontFamily:serif,textAlign:'center'}}>Reçu de versement</T><Image source={require('./assets/atelier.webp')} resizeMode="cover" style={{width:'100%',height:180,borderRadius:10}}/><T s={{fontSize:34,fontFamily:serif,textAlign:'center'}}>{F(slip.amount)}</T>
+    {[['Opération',slip.kind],['Tontine',slip.name],['Date',D(slip.created_at)],['Statut',ST[slip.status]]].map(([l,v])=><View key={l} style={{flexDirection:'row',justifyContent:'space-between',borderBottomWidth:1,borderColor:C.line,paddingBottom:8}}><T s={{color:C.mute}}>{l}</T><T s={{fontWeight:'700'}}>{v}</T></View>)}
+    <Btn label={web?'Télécharger':'Partager'} onPress={()=>run(async()=>receipt(slip))}/><Btn alt label="Retour" onPress={()=>setSlip(null)}/></View>;
+  const nav=me&&<View style={{backgroundColor:C.navy,borderColor:C.line,borderRightWidth:wide?1:0,borderTopWidth:wide?0:1,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Pressable onPress={()=>{if(web&&!ADMIN)location.assign('/')}} accessibilityLabel="Page d’accueil" style={{flexDirection:'row',alignItems:'center',gap:10,padding:10,marginBottom:12}}><Image source={require('./assets/icon.png')} style={{width:40,height:40,borderRadius:12}}/><View><T s={{color:'#fff',fontSize:18,fontFamily:serif}}>COOPEC-NET</T><T s={{color:'#aeb6c9',fontSize:11}}>{ADMIN?'Organisateur':'Espace membre'}</T></View></Pressable>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?'#ffffff14':'transparent'}}><Icon name={k} color={page===k?'#d9b96f':'#aeb6c9'}/><Text numberOfLines={1} style={{color:page===k?'#d9b96f':'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
   // Sur le web, l’accueil et la connexion membres sont le site Next.js.
   if(web&&!ADMIN&&ready&&!me&&!busy&&!token){location.replace('/connexion/');return null}
-  return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}><Aurora/>{nav}
+  return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}>{nav}
     <ScrollView key={page} style={{flex:1}} contentContainerStyle={{padding:wide?28:14,gap:14}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
       {!ADMIN&&!wide&&me&&<Pressable onPress={()=>{if(web)location.assign('/')}} accessibilityRole="link" style={{alignSelf:'center'}}><T s={{color:C.mute,fontSize:12,letterSpacing:2,fontWeight:'800'}}>COOPEC-NET</T></Pressable>}{msg?<Card><T s={{color:C.gold,fontWeight:'700'}}>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
 }

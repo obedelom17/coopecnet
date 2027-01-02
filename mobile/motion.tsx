@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Animated,Easing,Platform,Pressable,View,AccessibilityInfo,StyleProp,ViewStyle,PressableProps} from 'react-native';
-export const theme={bg:'#060b18',surface:'#0f1830',raise:'#182443',line:'#ffffff17',text:'#eef2fb',mute:'#93a0bd',gold:'#d8b25c',ink:'#0b1226'};
+export const theme={bg:'#f6f2ea',surface:'#ffffff',raise:'#ebe5d8',line:'#0b1a331c',text:'#0b1a33',mute:'#666c7e',gold:'#b8913f',ink:'#0b1a33',navy:'#0b1a33'};
+export const serif=Platform.OS==='web'?"Newsreader,Georgia,serif":'serif';
 const native=Platform.OS!=='web';
 let calm=false;AccessibilityInfo.isReduceMotionEnabled().then(v=>{calm=v});
 let order=0;
