@@ -2,15 +2,16 @@ import {useEffect,useState} from 'react';
 import {View,Text,Image,Pressable,Platform,useWindowDimensions} from 'react-native';
 import Svg,{Path,Circle,Line,Text as Label} from 'react-native-svg';
 import {Rise,Press,useTween,theme,serif} from './motion';
+import Icon from './Icon';
 import type {Me,Tontine,DetailData} from './types';
 export type Due={t:Tontine;k:number;d:Date;state:string};
 if(Platform.OS==='web'&&!document.getElementById('manrope')){const l=document.createElement('link');l.id='manrope';l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Newsreader:opsz,wght@6..72,500&display=swap';const s=document.createElement('style');s.textContent='#root *{font-family:Manrope,system-ui,sans-serif;font-variant-numeric:lining-nums tabular-nums}';document.head.append(l,s)}
-export const card={backgroundColor:theme.surface,borderRadius:10,padding:18,gap:10,borderWidth:1,borderColor:theme.line,boxShadow:'0 2px 10px rgba(11,26,51,0.06)'} as const;
+export const card={backgroundColor:theme.surface,borderRadius:12,padding:18,gap:10,borderWidth:1,borderColor:theme.line,boxShadow:'0 2px 10px rgba(11,26,51,0.06)'} as const;
 const Tx=({children,s}:{children:React.ReactNode;s?:object})=><Text style={[{color:theme.text,fontSize:14},s]}>{children}</Text>;
 const Title=({children}:{children:React.ReactNode})=><Tx s={{fontSize:19,fontFamily:serif}}>{children}</Tx>;
 const Bar=({pct}:{pct:number})=><View style={{height:7,borderRadius:4,backgroundColor:theme.raise}}><View style={{height:7,borderRadius:4,backgroundColor:theme.gold,width:`${Math.min(100,pct)}%`}}/></View>;
-const Kpi=({label,value,note}:{label:string;value:string;note:string})=><Rise style={{flexGrow:1,flexBasis:0,minWidth:240}}><View style={card}><Tx s={{color:theme.mute}}>{label}</Tx><Tx s={{fontSize:32,fontFamily:serif}}>{value}</Tx><Tx s={{color:theme.mute,fontSize:12}}>{note}</Tx></View></Rise>;
-const Head=({title}:{title:string})=><View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8,borderBottomWidth:1,borderColor:theme.line,paddingBottom:12}}><Tx s={{color:theme.mute}}>COOPEC-NET / <Tx s={{fontWeight:'700'}}>{title}</Tx></Tx><Tx s={{color:theme.mute}}>{new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</Tx></View>;
+const Kpi=({label,value,note}:{label:string;value:string;note:string})=><Rise style={{flexGrow:1,flexBasis:0,minWidth:150}}><View style={card}><Tx s={{color:theme.mute}}>{label}</Tx><Tx s={{fontSize:26,fontFamily:serif}}>{value}</Tx><Tx s={{color:theme.mute,fontSize:12}}>{note}</Tx></View></Rise>;
+const Head=({title}:{title:string})=><View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8,borderBottomWidth:1,borderColor:theme.line,paddingBottom:12}}><Tx s={{color:theme.mute}}><Tx s={{fontSize:24,fontFamily:serif}}>{title}</Tx></Tx><Tx s={{color:theme.mute}}>{new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</Tx></View>;
 const Photo=({src,title,children}:{src:number;title:string;children:React.ReactNode})=><View style={[card,{padding:0,overflow:'hidden',flexGrow:1,flexBasis:360}]}><View style={{height:190}}><Image source={src} resizeMode="cover" style={{width:'100%',height:'100%'}}/><Text style={{position:'absolute',left:16,top:12,color:'#fff',fontSize:22,fontFamily:serif,textShadowColor:'#000',textShadowRadius:8}}>{title}</Text></View><View style={{padding:16,gap:8}}>{children}</View></View>;
 
 // Courbes cumulées : prévu (or) et réellement cotisé (marine).
@@ -20,6 +21,8 @@ function Curves({history,all,hide}:{history:Me['history'];all:Due[];hide:boolean
   const done=months.map(m=>history.filter(x=>x.kind==='Cotisation'&&x.status==='paid'&&new Date(x.created_at)<=m).reduce((a,x)=>a+x.amount,0));
   const due=months.map(m=>all.filter(x=>x.d<=m).reduce((a,x)=>a+x.t.amount,0));
   const max=Math.max(1,...done,...due),grow=useTween(1,1400),px=(i:number)=>24+i*(w-48)/5,py=(v:number)=>h-34-(h-60)*(v/max)*grow;
+  const empty=!done.some(Boolean)&&!due.some(Boolean);
+  if(empty)return <View style={card}><Title>Évolution de mon épargne</Title><Tx s={{color:theme.mute}}>La courbe apparaîtra à la première échéance.</Tx></View>;
   const path=(a:number[])=>a.map((v,i)=>i?`C${(px(i-1)+px(i))/2} ${py(a[i-1])} ${(px(i-1)+px(i))/2} ${py(v)} ${px(i)} ${py(v)}`:`M${px(0)} ${py(v)}`).join(' ');
   return <View style={card}><View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8}}><Title>Évolution de mon épargne</Title><Tx s={{fontSize:12,color:theme.mute}}><Tx s={{color:theme.navy,fontSize:12}}>● Cotisé</Tx>   <Tx s={{color:theme.gold,fontSize:12}}>● Prévu</Tx>{hide?'':`   sommet ${max.toLocaleString('fr-FR')} GNF`}</Tx></View>
     <View onLayout={e=>setW(e.nativeEvent.layout.width)} style={{height:h}}>{w>0&&<Svg width={w} height={h}>
@@ -36,15 +39,15 @@ export default function Dashboard({me,all,money,open,hide,toggle}:{me:Me;all:Due
   return <View style={{width:'100%',maxWidth:1240,alignSelf:'center',gap:14}}>
     <Head title="Vue d’ensemble"/>
     {!mine.length&&<Press onPress={()=>open('tontines')} accessibilityRole="button" style={{backgroundColor:theme.gold,borderRadius:10,padding:16,alignItems:'center'}}><Tx s={{fontWeight:'800',fontSize:16}}>Rejoignez la tontine pour commencer →</Tx></Press>}
+    <View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}>
+      {next&&<View style={{flexGrow:1,minWidth:220}}><Press onPress={()=>open(next.t.id)} accessibilityRole="button" style={{backgroundColor:theme.navy,borderRadius:8,padding:14,alignItems:'center'}}><Tx s={{color:'#fff',fontWeight:'800'}}>Cotiser {money(next.t.amount)}</Tx></Press></View>}
+      <Pressable onPress={toggle} accessibilityLabel={hide?'Afficher les montants':'Masquer les montants'} style={{width:48,height:48,borderRadius:12,backgroundColor:theme.surface,borderWidth:1,borderColor:theme.line,alignItems:'center',justifyContent:'center'}}><Icon name={hide?'eyeoff':'eye'} color={theme.text}/></Pressable>
+      <Pressable onPress={()=>open('alerts')} accessibilityLabel="Alertes" style={{width:48,height:48,borderRadius:12,backgroundColor:theme.surface,borderWidth:1,borderColor:theme.line,alignItems:'center',justifyContent:'center'}}><Icon name="alerts" color={theme.text}/>{me.notes.some(n=>!n.read)&&<View style={{position:'absolute',top:10,right:11,width:9,height:9,borderRadius:5,backgroundColor:theme.gold}}/>}</Pressable></View>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:14}}>
       <Kpi label="Épargne cotisée" value={money(shown)} note={`${money(sum('Reversement'))} reçus`}/>
       <Kpi label="Échéance active" value={next?money(next.t.amount):'Aucune'} note={!next?'Rien à payer':days<0?`En retard de ${-days} j`:`Le ${next.d.toLocaleDateString('fr-FR')}`}/>
       <Kpi label="Ma progression" value={`${paid} / ${total}`} note={t?`${t.members} membre${t.members>1?'s':''} dans la tontine`:'Aucune tontine'}/>
     </View>
-    <View style={{flexDirection:'row',gap:10,flexWrap:'wrap'}}>
-      {next&&<View style={{flexGrow:1,minWidth:220}}><Press onPress={()=>open(next.t.id)} accessibilityRole="button" style={{backgroundColor:theme.navy,borderRadius:8,padding:14,alignItems:'center'}}><Tx s={{color:'#fff',fontWeight:'800'}}>Cotiser {money(next.t.amount)}</Tx></Press></View>}
-      <Pressable onPress={toggle} accessibilityRole="button" style={[card,{padding:14}]}><Tx s={{fontWeight:'700'}}>{hide?'Afficher':'Masquer'} les montants</Tx></Pressable>
-      <Pressable onPress={()=>open('alerts')} accessibilityRole="button" style={[card,{padding:14}]}><Tx s={{fontWeight:'700'}}>Alertes ({me.notes.filter(n=>!n.read).length})</Tx></Pressable></View>
     <Curves history={me.history} all={all} hide={hide}/>
     <View style={{flexDirection:wide?'row':'column',gap:14}}>
       <View style={[card,{flex:wide?1:undefined}]}><Title>Flux mobile money</Title>

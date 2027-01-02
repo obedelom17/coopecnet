@@ -67,7 +67,9 @@ async function api(req,env,sql,path){
     for(const t of tontines)t.periods=due(t,t.members);
     const history=await sql`select * from (select 'Cotisation' kind,c.id,c.amount,c.status,c.created_at,t.name from contributions c join tontines t on t.id=c.tontine_id where c.user_id=${u.id} union all select 'Reversement',p.id,p.amount,p.status,p.created_at,t.name from payouts p join tontines t on t.id=p.tontine_id where p.user_id=${u.id}) x order by created_at desc limit 100`;
     const notes=await sql`select body,read,created_at from notifications where user_id=${u.id} order by id desc limit 30`;
-    return{user:{id:u.id,email:u.email,name:u.name,phone:u.phone,photo:u.photo,role:u.role,country:u.country,network:u.network},tontines,history,notes};
+    // Conditions visibles avant d’adhérer.
+    const[open]=await sql`select t.name,t.mode,t.frequency,t.amount,t.periods,t.fee_pct,t.start_date,t.payout_date,(select count(*)::int from members where tontine_id=t.id) members from tontines t order by t.id desc limit 1`;
+    return{open:open??null,user:{id:u.id,email:u.email,name:u.name,phone:u.phone,photo:u.photo,role:u.role,country:u.country,network:u.network},tontines,history,notes};
   }
   if(path==='profile'){
     if(!b.name?.trim()||!['orange_gn','mtn_gn'].includes(b.network))fail('Nom et opérateur requis');
