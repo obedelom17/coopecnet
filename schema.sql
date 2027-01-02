@@ -11,3 +11,5 @@ alter table users add column if not exists email text;
 alter table users drop column if exists pass;
 alter table users drop column if exists fails;
 alter table users drop column if exists locked_until;
+
+alter table users add column if not exists photo text;

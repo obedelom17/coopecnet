@@ -1,19 +1,20 @@
 import {useEffect,useState,useCallback,useRef} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,Platform,Linking,Share,Image,Alert,AppState,useWindowDimensions,RefreshControl,SafeAreaView,StatusBar} from 'react-native';
-import Dashboard,{card} from './Dashboard';
+import Dashboard,{card,Organizer} from './Dashboard';
 import Icon from './Icon';
 import {Rise,Press,theme,useTween,serif} from './motion';
 import type {StyleProp,TextStyle,TextInputProps} from 'react-native';
 import type {Me,DetailData,Tontine,Op} from './types';
+import * as ImagePicker from 'expo-image-picker';
+import {manipulateAsync,SaveFormat} from 'expo-image-manipulator';
 import * as Store from 'expo-secure-store';
 
 const API='https://coopecnet.pages.dev/api/',web=Platform.OS==='web';
 const store={get:async()=>web?localStorage.getItem('token'):Store.getItemAsync('token'),
   set:async v=>web?(v?localStorage.setItem('token',v):localStorage.removeItem('token')):(v?Store.setItemAsync('token',v):Store.deleteItemAsync('token'))};
-const NETS={TG:[['moov_tg','Flooz'],['togocel_tg','Mixx by Yas']],BJ:[['mtn_bj','MTN'],['moov_bj','Moov']],CI:[['orange_ci','Orange'],['mtn_ci','MTN'],['wave_ci','Wave']],SN:[['orange_sn','Orange'],['wave_sn','Wave']],BF:[['orange_bf','Orange'],['moov_bf','Moov']],ML:[['orange_ml','Orange']],CM:[['mtn_cm','MTN'],['orange_cm','Orange']]};
-const COUNTRY={TG:'Togo',BJ:'Bénin',CI:'Côte d’Ivoire',SN:'Sénégal',BF:'Burkina',ML:'Mali',CM:'Cameroun'};
+const NETS={GN:[['orange_gn','Orange Money'],['mtn_gn','MTN MoMo']]};
 let hidden=false;
-const F=(n:number|string)=>(hidden?'•••':Number(n).toLocaleString('fr-FR'))+' F',D=(d:string|Date)=>new Date(d).toLocaleDateString('fr-FR');
+const F=(n:number|string)=>(hidden?'•••':Number(n).toLocaleString('fr-FR'))+' GNF',D=(d:string|Date)=>new Date(d).toLocaleDateString('fr-FR');
 const ST={paid:'Payé',pending:'En attente',processing:'En cours',failed:'Échec'};
 // Deux applications, un seul code : EXPO_PUBLIC_APP=admin pour l’organisateur.
 const ADMIN=process.env.EXPO_PUBLIC_APP==='admin';
@@ -27,11 +28,6 @@ async function api(path:string,body?:unknown):Promise<any>{
 const exportCSV=(h:Op[])=>{const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
   const csv=[['Date','Opération','Tontine','Montant','Statut'],...h.map(x=>[D(x.created_at),x.kind,x.name,x.amount,ST[x.status]||x.status])].map(l=>l.map(q).join(';')).join('\n');
   if(!web)return Share.share({message:csv});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='historique.csv';a.click()};
-function Chart({history}){
-  const m=Array.from({length:6},(_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-5+i);return{d,v:history.filter(h=>h.kind==='Cotisation'&&h.status==='paid'&&new Date(h.created_at).toISOString().slice(0,7)===d.toISOString().slice(0,7)).reduce((a,h)=>a+h.amount,0)}});
-  const max=Math.max(1,...m.map(x=>x.v));
-  return <Card><T s={{fontWeight:'800'}}>Cotisations sur 6 mois</T><View style={{flexDirection:'row',alignItems:'flex-end',gap:8,height:140}}>{m.map((x,i)=><View key={i} style={{flex:1,alignItems:'center',gap:4}}><View style={{width:'70%',height:4+100*x.v/max,backgroundColor:C.gold,borderRadius:4}}/><T s={{fontSize:11}}>{x.d.toLocaleDateString('fr-FR',{month:'short'})}</T></View>)}</View></Card>;
-}
 const dates=(t:Tontine)=>Array.from({length:t.periods},(_,i)=>{const d=new Date(t.start_date);t.frequency==='weekly'?d.setDate(d.getDate()+7*i):d.setMonth(d.getMonth()+i);return{t,k:i+1,d,state:i<t.paid?'Payée':d<new Date()?'En retard':'À venir'}});
 
 type Node={children?:React.ReactNode};
@@ -46,22 +42,30 @@ const Row=({a,b,c,children}:Node&{a:string;b:string;c?:string})=><Rise style={{w
 
 const IMG={logo:require('./assets/logo.webp'),group:require('./assets/group.webp'),city:require('./assets/city.webp')};
 const Photo=({name,h=160})=><View style={{width:'100%',height:h,borderRadius:14,overflow:'hidden'}}><Image source={IMG[name]} resizeMode="cover" style={{width:'100%',height:'100%'}}/></View>;
-const EN={'Nom complet':'Full name','Téléphone (+228…)':'Phone (+228…)','E-mail':'Email','Mot de passe':'Password','Créer mon compte':'Create my account','Se connecter':'Sign in','J’ai un compte':'I have an account','Créer un compte':'Create account','Mot de passe oublié':'Forgot password','L’argent circule.':'Money moves.'};
-const receipt=(h:Op)=>{const txt=`COOPEC-NET : reçu\n${h.kind}\nTontine : ${h.name}\nMontant : ${Number(h.amount).toLocaleString('fr-FR')} F\nDate : ${D(h.created_at)}\nStatut : ${ST[h.status]}`;
+const EN={'Nom complet':'Full name','Téléphone (+224…)':'Phone (+224…)','E-mail':'Email','Mot de passe':'Password','Créer mon compte':'Create my account','Se connecter':'Sign in','J’ai un compte':'I have an account','Créer un compte':'Create account','Mot de passe oublié':'Forgot password','L’argent circule.':'Money moves.'};
+const receipt=(h:Op)=>{const txt=`COOPEC-NET : reçu\n${h.kind}\nTontine : ${h.name}\nMontant : ${Number(h.amount).toLocaleString('fr-FR')} GNF\nDate : ${D(h.created_at)}\nStatut : ${ST[h.status]}`;
   if(!web)return Share.share({message:txt});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='recu.txt';a.click()};
 
+export const Avatar=({src,name,size=44}:{src?:string;name:string;size?:number})=>src?<Image source={{uri:src}} accessibilityLabel={name} style={{width:size,height:size,borderRadius:size/2}}/>:<View style={{width:size,height:size,borderRadius:size/2,backgroundColor:C.navy,alignItems:'center',justifyContent:'center'}}><T s={{color:'#fff',fontWeight:'800',fontSize:size*.36}}>{name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase()}</T></View>;
+function PhotoField({v,set,run}:{v?:string;set:(x:string)=>void;run:(f:()=>unknown)=>unknown}){
+  const pick=()=>run(async()=>{const r=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1]});if(r.canceled)return;
+    const a=r.assets[0],side=Math.min(a.width,a.height);
+    const out=await manipulateAsync(a.uri,[{crop:{originX:(a.width-side)/2,originY:(a.height-side)/2,width:side,height:side}},{resize:{width:240,height:240}}],{compress:.7,format:SaveFormat.JPEG,base64:true});set('data:image/jpeg;base64,'+out.base64)});
+  return <View style={{alignItems:'center',gap:8}}><Avatar src={v} name="?" size={88}/><Btn alt label={v?'Changer la photo':'Ajouter ma photo'} onPress={pick}/></View>;
+}
+
 function useForm(init:Record<string,any>){const[f,setF]=useState<Record<string,any>>(init);return[f,(k:string)=>(v:any)=>setF(x=>({...x,[k]:v}))] as const}
-const Country=({f,on})=><><Pick value={f.country} set={v=>{on('country')(v);on('network')(NETS[v][0][0])}} options={Object.keys(NETS).map(c=>[c,COUNTRY[c]])}/><Pick value={f.network} set={on('network')} options={NETS[f.country]}/></>;
+const Network=({f,on})=><Pick value={f.network} set={on('network')} options={NETS.GN as [any,string][]}/>;
 
 function Reset({run,done}){
   const[f,on]=useForm({});
   return <Card><T s={{fontSize:22,fontWeight:'800'}}>Nouveau mot de passe</T><Field label="Mot de passe" v={f.password} set={on('password')} secureTextEntry/><Btn label="Enregistrer" onPress={()=>run(async()=>{await api('reset',{password:f.password,token:resetKey});history.replaceState(null,'','/');done()},'Mot de passe changé')}/></Card>;
 }
 function Auth({run,done,busy,start}){
-  const[reg,setReg]=useState(start);const[f,on]=useForm({country:'TG',network:NETS.TG[0][0]});
+  const[reg,setReg]=useState(start);const[f,on]=useForm({network:'orange_gn'});
   const[en,setEn]=useState(false),L=x=>en?EN[x]:x;
   return <><Photo name="group" h={220}/><Card><Btn alt label={en?'Français':'English'} onPress={()=>setEn(!en)}/><T s={{fontSize:18}}>{L('L’argent circule.')}</T><T s={{fontSize:24,fontWeight:'800'}}>{ADMIN?'COOPEC-NET Organisateur':'COOPEC-NET'}</T>
-    {reg&&<><Field label={L('Nom complet')} v={f.name} set={on('name')} autoCapitalize="words"/><Country f={f} on={on}/><Field label={L('Téléphone (+228…)')} v={f.phone} set={on('phone')} keyboardType="phone-pad"/></>}
+    {reg&&<><Field label={L('Nom complet')} v={f.name} set={on('name')} autoCapitalize="words"/><PhotoField v={f.photo} set={on('photo')} run={run}/><Network f={f} on={on}/><Field label={L('Téléphone (+224…)')} v={f.phone} set={on('phone')} keyboardType="phone-pad"/></>}
     {ADMIN&&reg&&<Field label="Code organisateur" v={f.adminCode} set={on('adminCode')} secureTextEntry/>}
     <Field label={L('E-mail')} v={f.email} set={on('email')} keyboardType="email-address"/><Field label={L('Mot de passe')} v={f.password} set={on('password')} secureTextEntry/>
     <Btn off={busy} label={L(reg?'Créer mon compte':'Se connecter')} onPress={()=>run(async()=>done((await api(reg?'register':'login',f)).token))}/>
@@ -81,7 +85,7 @@ function Detail({id,me,run,busy,reload}){
     {!ADMIN&&my?.is_member&&!early&&my.paid<t.periods&&<Btn off={busy} label={'Cotiser '+F(t.amount)} onPress={()=>confirmer('Payer '+F(t.amount)+' ?',()=>act('pay',{},'Validez sur votre téléphone'))}/>}
     {ADMIN&&owner&&<><Btn alt label={'Inviter : '+t.code} onPress={()=>web?run(()=>navigator.clipboard.writeText(t.code),'Code copié'):Share.share({message:'Code tontine : '+t.code})}/>
       <Btn off={busy} label="Lancer les reversements" onPress={()=>confirmer('Envoyer les reversements dus ?',()=>act('payout',{},'Reversements traités'))}/></>}
-    <Grid>{members.map((m,i)=><Card key={m.id||i}><T s={{fontWeight:'700'}}>{m.name}</T>{ADMIN&&owner&&<><T>{m.phone} : {m.paid}/{t.periods}</T>{!m.paid&&<Btn alt label="Retirer" onPress={()=>confirmer(`Retirer ${m.name} ?`,()=>act('remove',{user:m.id},'Membre retiré'))}/>}{(m.paid??0)<t.periods&&!early&&<Btn alt off={busy} label={'Espèces reçues '+F(t.amount)} onPress={()=>confirmer(`Espèces de ${m.name} : ${F(t.amount)} ?`,()=>act('cash',{user:m.id},'Enregistré'))}/>}</>}</Card>)}</Grid>
+    <Grid>{members.map((m,i)=><Card key={m.id||i}><View style={{flexDirection:'row',alignItems:'center',gap:12}}><Avatar src={m.photo} name={m.name} size={52}/><T s={{fontWeight:'800',flexShrink:1}}>{m.name}</T></View>{ADMIN&&owner&&<><T>{m.phone} : {m.paid}/{t.periods}</T>{!m.paid&&<Btn alt label="Retirer" onPress={()=>confirmer(`Retirer ${m.name} ?`,()=>act('remove',{user:m.id},'Membre retiré'))}/>}{(m.paid??0)<t.periods&&!early&&<Btn alt off={busy} label={'Espèces reçues '+F(t.amount)} onPress={()=>confirmer(`Espèces de ${m.name} : ${F(t.amount)} ?`,()=>act('cash',{user:m.id},'Enregistré'))}/>}</>}</Card>)}</Grid>
     {payouts.map(p=><Card key={p.id}><T>{p.name} : {F(p.amount)}, {ST[p.status]||p.status}</T>{p.status==='failed'&&<Btn alt label="Réessayer" onPress={()=>act('retry',{payout:p.id},'Relancé')}/>}</Card>)}
     {ADMIN&&owner&&<Card><Field label="Annonce aux membres" v={text} set={setText}/><Btn alt off={busy||!text} label="Envoyer" onPress={()=>act('announce',{text},'Annonce envoyée')}/></Card>}</>;
 }
@@ -94,7 +98,7 @@ function Hero({t,members,owner,paid}:{t:Tontine;members:DetailData['members'];ow
     <View style={{height:12,borderRadius:6,backgroundColor:C.bg}}><View style={{height:12,borderRadius:6,backgroundColor:C.gold,width:`${pct}%`}}/></View>
     <T s={{color:C.mute}}>{Math.round(pct)} % {owner?'collecté':'réglé'}. Reversement le {D(t.payout_date)}, dans {days} j.</T>
     {owner&&<T s={{color:C.mute}}>{members.length} membres. Collecté : {F(done*t.amount)}.</T>}
-    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{members.map((m,i)=><View key={i} style={{paddingHorizontal:12,paddingVertical:7,borderRadius:20,backgroundColor:C.bg}}><T s={{fontSize:13}}>{t.mode==='rotative'?`Tour ${i+1} : `:''}{m.name}</T></View>)}</View></Card>;
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{members.map((m,i)=><View key={i} style={{flexDirection:'row',alignItems:'center',gap:8,padding:5,paddingRight:12,borderRadius:30,backgroundColor:C.bg}}><Avatar src={m.photo} name={m.name} size={30}/><T s={{fontSize:13}}>{t.mode==='rotative'?`Tour ${i+1} : `:''}{m.name}</T></View>)}</View></Card>;
 }
 
 function Create({run,busy,done}){
@@ -107,8 +111,8 @@ function Create({run,busy,done}){
 }
 
 function Profile({me,run,busy,reload,logout,done}){
-  const u=me.user;const[f,on]=useForm({name:u.name,country:u.country,network:u.network});
-  return <Grid><Card><Field label="Nom complet" v={f.name} set={on('name')}/><Country f={f} on={on}/><Btn off={busy} label="Enregistrer" onPress={()=>run(async()=>{await api('profile',f);await reload()},'Enregistré')}/></Card>
+  const u=me.user;const[f,on]=useForm({name:u.name,network:NETS.GN.some(n=>n[0]===u.network)?u.network:'orange_gn'});
+  return <Grid><Card><PhotoField v={f.photo??u.photo} set={on('photo')} run={run}/><Field label="Nom complet" v={f.name} set={on('name')}/><PhotoField v={f.photo} set={on('photo')} run={run}/><Network f={f} on={on}/><Btn off={busy} label="Enregistrer" onPress={()=>run(async()=>{await api('profile',f);await reload()},'Enregistré')}/></Card>
     {ADMIN&&u.role!=='admin'&&<Card><Field label="Code organisateur" v={f.code} set={on('code')} secureTextEntry/><Btn off={busy} label="Devenir organisateur" onPress={()=>run(async()=>{await api('organizer',{code:f.code});await reload()},'Mode organisateur activé')}/></Card>}
     <Card><Field label="Mot de passe actuel" v={f.old} set={on('old')} secureTextEntry/><Field label="Nouveau" v={f.next} set={on('next')} secureTextEntry/><Btn alt off={busy} label="Changer" onPress={()=>run(async()=>{const r=await api('password',{old:f.old,next:f.next});if(r.token)await done(r.token)},'Mot de passe changé')}/><Btn alt label="Se déconnecter" onPress={logout}/></Card></Grid>;
 }
@@ -141,8 +145,8 @@ export default function App(){
     const mine=me.tontines.filter(t=>t.is_member),all=mine.flatMap(dates).sort((a,b)=>+a.d-+b.d),sum=k=>me.history.filter(h=>h.kind===k&&h.status==='paid').reduce((a,h)=>a+h.amount,0);
     const props={me,run,busy,reload};
     if(ADMIN&&me.user.role!=='admin')body=<><T>Application réservée à l’organisateur.</T><Profile {...props} logout={logout} done={done}/></>;
-    else if(ADMIN&&page==='home')body=<><T s={{fontSize:26,fontWeight:'800'}}>Espace organisateur</T><Grid><Stat dark label="Tontines" value={me.tontines.length}/><Stat label="Places occupées" value={me.tontines.reduce((a,t)=>a+t.members,0)}/></Grid><Btn label={me.tontines.length?'Ouvrir la tontine':'Créer la tontine'} onPress={()=>go(me.tontines.length?'tontines':'new')}/><Grid>{me.tontines.map(t=><Card key={t.id} onPress={()=>go(t.id)}><T s={{fontWeight:'800'}}>{t.name}</T><T>{F(t.amount)}, {t.members} membre{t.members>1?'s':''}</T></Card>)}</Grid></>;
-    else if(page==='home')body=<Dashboard me={me} all={all} money={F} open={go} hide={hide} toggle={()=>setHide(!hide)} chart={<Chart history={me.history}/>}/>;
+    else if(ADMIN&&page==='home')body=<Organizer me={me} money={F} open={go} load={id=>api('tontine/'+id)}/>;
+    else if(page==='home')body=<Dashboard me={me} all={all} money={F} open={go} hide={hide} toggle={()=>setHide(!hide)}/>;
     else if(page==='tontines'){const one=[...me.tontines].sort((x,y)=>y.id-x.id)[0];
       body=one?<Detail key={one.id} id={one.id} {...props}/>:<Card><T s={{fontSize:22,fontWeight:'800'}}>{ADMIN?'Aucune tontine':'La tontine COOPEC-NET'}</T><Btn off={busy} label={ADMIN?'Créer la tontine':'Rejoindre la tontine'} onPress={()=>ADMIN?go('new'):run(async()=>{await api('join',{});await reload()},'Bienvenue dans la tontine')}/></Card>}
     else if(page==='new')body=<Create run={run} busy={busy} done={async id=>{await reload();setPage(id)}}/>;
@@ -156,10 +160,10 @@ export default function App(){
   if(slip&&me&&page==='history')body=<View style={[card,{width:'100%',maxWidth:440,alignSelf:'center',gap:12}]}><T s={{fontSize:24,fontFamily:serif,textAlign:'center'}}>Reçu de versement</T><Image source={require('./assets/atelier.webp')} resizeMode="cover" style={{width:'100%',height:180,borderRadius:10}}/><T s={{fontSize:34,fontFamily:serif,textAlign:'center'}}>{F(slip.amount)}</T>
     {[['Opération',slip.kind],['Tontine',slip.name],['Date',D(slip.created_at)],['Statut',ST[slip.status]]].map(([l,v])=><View key={l} style={{flexDirection:'row',justifyContent:'space-between',borderBottomWidth:1,borderColor:C.line,paddingBottom:8}}><T s={{color:C.mute}}>{l}</T><T s={{fontWeight:'700'}}>{v}</T></View>)}
     <Btn label={web?'Télécharger':'Partager'} onPress={()=>run(async()=>receipt(slip))}/><Btn alt label="Retour" onPress={()=>setSlip(null)}/></View>;
-  const nav=me&&<View style={{backgroundColor:C.navy,borderColor:C.line,borderRightWidth:wide?1:0,borderTopWidth:wide?0:1,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Pressable onPress={()=>{if(web&&!ADMIN)location.assign('/')}} accessibilityLabel="Page d’accueil" style={{flexDirection:'row',alignItems:'center',gap:10,padding:10,marginBottom:12}}><Image source={require('./assets/icon.png')} style={{width:40,height:40,borderRadius:12}}/><View><T s={{color:'#fff',fontSize:18,fontFamily:serif}}>COOPEC-NET</T><T s={{color:'#aeb6c9',fontSize:11}}>{ADMIN?'Organisateur':'Espace membre'}</T></View></Pressable>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?'#ffffff14':'transparent'}}><Icon name={k} color={page===k?'#d9b96f':'#aeb6c9'}/><Text numberOfLines={1} style={{color:page===k?'#d9b96f':'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
+  const nav=me&&<View style={{backgroundColor:C.navy,borderColor:C.line,borderRightWidth:wide?1:0,borderTopWidth:wide?0:1,flexDirection:wide?'column':'row',width:wide?240:'100%',padding:wide?14:6,gap:4}}>{wide&&<Pressable onPress={()=>{if(web&&!ADMIN)location.assign('/')}} accessibilityLabel="Page d’accueil" style={{flexDirection:'row',alignItems:'center',gap:10,padding:10,marginBottom:12}}><Image source={require('./assets/icon.png')} style={{width:40,height:40,borderRadius:12}}/><View><T s={{color:'#fff',fontSize:18,fontFamily:serif}}>COOPEC-NET</T><T s={{color:'#aeb6c9',fontSize:11}}>{ADMIN?'Organisateur':'Espace membre'}</T></View></Pressable>}{wide&&<View style={{alignItems:'center',gap:6,paddingBottom:18,marginBottom:8,borderBottomWidth:1,borderColor:'#ffffff1f'}}><Avatar src={me.user.photo} name={me.user.name} size={76}/><T s={{color:'#fff',fontSize:18,fontFamily:serif,textAlign:'center'}}>{me.user.name}</T><T s={{color:'#aeb6c9',fontSize:12}}>{ADMIN?'Organisateur':'Membre'}</T></View>}{TABS.map(([k,l])=><Pressable key={k} onPress={()=>go(k)} accessibilityRole="button" style={{flex:wide?undefined:1,flexDirection:wide?'row':'column',alignItems:'center',gap:wide?12:3,paddingVertical:wide?13:8,paddingHorizontal:wide?14:0,borderRadius:12,backgroundColor:page===k?'#ffffff14':'transparent'}}><Icon name={k} color={page===k?'#d9b96f':'#aeb6c9'}/><Text numberOfLines={1} style={{color:page===k?'#d9b96f':'#fff',fontSize:wide?16:10,textAlign:wide?'left':'center'}}>{l}</Text></Pressable>)}</View>;
   // Sur le web, l’accueil et la connexion membres sont le site Next.js.
   if(web&&!ADMIN&&ready&&!me&&!busy&&!token){location.replace('/connexion/');return null}
   return <SafeAreaView style={{flex:1,backgroundColor:C.bg,flexDirection:wide?'row':'column-reverse',paddingTop:StatusBar.currentHeight||0,...(web&&{height:'100vh'})}}>{nav}
     <ScrollView key={page} style={{flex:1}} contentContainerStyle={{padding:wide?28:14,gap:14}} keyboardShouldPersistTaps="handled" refreshControl={me?<RefreshControl refreshing={busy} onRefresh={()=>run(reload)}/>:undefined}>
-      {!ADMIN&&!wide&&me&&<Pressable onPress={()=>{if(web)location.assign('/')}} accessibilityRole="link" style={{alignSelf:'center'}}><T s={{color:C.mute,fontSize:12,letterSpacing:2,fontWeight:'800'}}>COOPEC-NET</T></Pressable>}{msg?<Card><T s={{color:C.gold,fontWeight:'700'}}>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
+      {!ADMIN&&!wide&&me&&<Pressable onPress={()=>{if(web)location.assign('/')}} accessibilityRole="link" style={{alignSelf:'center'}}><T s={{color:C.mute,fontSize:12,letterSpacing:2,fontWeight:'800'}}>COOPEC-NET</T></Pressable>}{me&&!me.user.photo&&page!=='profile'?<Btn alt label="Ajoutez votre photo de profil" onPress={()=>go('profile')}/>:null}{msg?<Card><T s={{color:C.gold,fontWeight:'700'}}>{msg}</T></Card>:null}{body}</ScrollView></SafeAreaView>;
 }

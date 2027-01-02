@@ -19,9 +19,11 @@ async function api(req,env,sql,path){
   if(path==='register'){
     const phone=String(b.phone||'').replace(/[\s-]/g,'');
     if(!/^\S+@\S+\.\S+$/.test(email))fail('Adresse e-mail invalide');
-    if(!/^\+\d{8,15}$/.test(phone))fail('Numéro au format +228…');
+    if(!/^\+2246\d{8}$/.test(phone))fail('Numéro guinéen : +224 6XX XX XX XX');
+    if(!b.name?.trim())fail('Nom obligatoire');
+    if(!['orange_gn','mtn_gn'].includes(b.network))fail('Opérateur non pris en charge');
+    if(!okPhoto(b.photo))fail('Photo obligatoire');
     if(String(b.password||'').length<8)fail('Mot de passe : 8 caractères minimum');
-    if(!b.name?.trim()||!b.network||!['TG','BJ','CI','SN','BF','ML','CM'].includes(b.country))fail('Champs incomplets ou pays non pris en charge');
     const[taken]=await sql`select 1 x from users where phone=${phone}`;
     if(taken)fail('Numéro déjà inscrit');
     let r=await auth('/sign-up/email',{body:{email,password:b.password,name:b.name.trim().slice(0,60)}});
@@ -32,7 +34,7 @@ async function api(req,env,sql,path){
     // Un seul organisateur.
     const[{admins}]=await sql`select count(*)::int admins from users where role='admin'`;
     const role=!admins&&b.adminCode&&same(b.adminCode,env.ADMIN_CODE)?'admin':'member';
-    await sql`insert into users(auth_id,email,name,phone,country,network,role) values(${r.data.user.id},${email},${b.name.trim().slice(0,60)},${phone},${b.country},${b.network},${role}) on conflict(auth_id) do nothing`;
+    await sql`insert into users(auth_id,email,name,phone,country,network,role,photo) values(${r.data.user.id},${email},${b.name.trim().slice(0,60)},${phone},'GN',${b.network},${role},${b.photo}) on conflict(auth_id) do nothing`;
     return{token:r.token};
   }
   if(path==='login'){
@@ -65,11 +67,12 @@ async function api(req,env,sql,path){
     for(const t of tontines)t.periods=due(t,t.members);
     const history=await sql`select * from (select 'Cotisation' kind,c.id,c.amount,c.status,c.created_at,t.name from contributions c join tontines t on t.id=c.tontine_id where c.user_id=${u.id} union all select 'Reversement',p.id,p.amount,p.status,p.created_at,t.name from payouts p join tontines t on t.id=p.tontine_id where p.user_id=${u.id}) x order by created_at desc limit 100`;
     const notes=await sql`select body,read,created_at from notifications where user_id=${u.id} order by id desc limit 30`;
-    return{user:{id:u.id,email:u.email,name:u.name,phone:u.phone,role:u.role,country:u.country,network:u.network},tontines,history,notes};
+    return{user:{id:u.id,email:u.email,name:u.name,phone:u.phone,photo:u.photo,role:u.role,country:u.country,network:u.network},tontines,history,notes};
   }
   if(path==='profile'){
-    if(!b.name?.trim()||!b.network||!['TG','BJ','CI','SN','BF','ML','CM'].includes(b.country))fail('Pays non pris en charge');
-    await sql`update users set name=${b.name.trim().slice(0,60)},country=${b.country},network=${b.network} where id=${u.id}`;return{ok:1};
+    if(!b.name?.trim()||!['orange_gn','mtn_gn'].includes(b.network))fail('Nom et opérateur requis');
+    if(b.photo&&!okPhoto(b.photo))fail('Photo invalide');
+    await sql`update users set name=${b.name.trim().slice(0,60)},country='GN',network=${b.network},photo=coalesce(${b.photo||null},photo) where id=${u.id}`;return{ok:1};
   }
   if(path==='password'){
     const r=await auth('/change-password',{token,body:{currentPassword:String(b.old),newPassword:String(b.next),revokeOtherSessions:true}});
@@ -103,7 +106,7 @@ async function api(req,env,sql,path){
     const name=String(b.name||'').trim().slice(0,80),date=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d));
     if(!name)fail('Nom obligatoire');
     if(!['epargne','rotative'].includes(b.mode)||!['weekly','monthly'].includes(b.frequency))fail('Type ou rythme invalide');
-    if(!Number.isInteger(+b.amount)||+b.amount<100||+b.amount>10000000)fail('Montant : entier de 100 à 10 000 000');
+    if(!Number.isInteger(+b.amount)||+b.amount<1000||+b.amount*+b.periods>2000000000)fail('Montant : minimum 1 000 GNF, total maximal 2 milliards');
     if(!Number.isInteger(+b.periods)||+b.periods<1||+b.periods>104)fail('Échéances : de 1 à 104');
     if(!(+b.fee_pct>=0&&+b.fee_pct<=20))fail('Frais : de 0 à 20 %');
     if(!date(b.start_date)||!date(b.payout_date))fail('Dates invalides');
@@ -123,10 +126,10 @@ async function api(req,env,sql,path){
     if(!action){
       // Confidentialité : les montants des autres ne sortent jamais pour un membre.
       if(!owner){
-        const members=await sql`select u.name from members m join users u on u.id=m.user_id where m.tontine_id=${t.id} order by m.turn`;
+        const members=await sql`select u.name,u.photo from members m join users u on u.id=m.user_id where m.tontine_id=${t.id} order by m.turn`;
         const{owner_id,...pub}=t;return{t:pub,members,owner};
       }
-      const members=await sql`select u.id,u.name,u.phone,(select count(*)::int from contributions c where c.user_id=u.id and c.tontine_id=m.tontine_id and status='paid') paid from members m join users u on u.id=m.user_id where m.tontine_id=${t.id} order by m.turn`;
+      const members=await sql`select u.id,u.name,u.phone,u.photo,(select count(*)::int from contributions c where c.user_id=u.id and c.tontine_id=m.tontine_id and status='paid') paid from members m join users u on u.id=m.user_id where m.tontine_id=${t.id} order by m.turn`;
       const payouts=await sql`select p.*,u.name from payouts p join users u on u.id=p.user_id where tontine_id=${t.id} order by p.id desc`;
       return{t,members,payouts,owner};
     }
@@ -166,6 +169,8 @@ async function api(req,env,sql,path){
   fail('Route inconnue',404);
 }
 
+const okPhoto=(p:unknown)=>typeof p==='string'&&p.length<120000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(p);
+let migrated:Promise<unknown>|undefined;
 export default{
   async fetch(req,env){
     const{pathname}=new URL(req.url);
@@ -174,6 +179,7 @@ export default{
     const missing=['DATABASE_URL','NEON_AUTH_URL'].filter(k=>!env[k]);
     if(missing.length)return json({error:'Configuration manquante : '+missing.join(', ')},500);
     const sql=neon(env.DATABASE_URL),path=pathname.slice(5);
+    await(migrated??=sql`alter table users add column if not exists photo text`);
     try{
       if(path==='webhook'){
         const raw=await req.text(),ts=req.headers.get('X-Webhook-Timestamp');
